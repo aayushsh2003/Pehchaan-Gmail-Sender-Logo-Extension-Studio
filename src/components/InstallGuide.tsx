@@ -1,0 +1,127 @@
+import { useState } from 'react';
+import { Copy, Check, Download } from 'lucide-react';
+
+interface InstallGuideProps {
+  onDownloadZip: () => void;
+  isDownloading: boolean;
+}
+
+const STEPS = [
+  {
+    num: '01.',
+    title: 'Download the extension package',
+    body: 'Export the customized Pehchaan .zip archive. It includes manifest.json, content scripts, toolbar popup UI, and pre-rendered PNG extension icons.',
+  },
+  {
+    num: '02.',
+    title: 'Unzip into a permanent folder',
+    body: 'Extract pehchaan-gmail-extension.zip to a folder you will keep (for example, Documents/pehchaan-extension). Chrome reads the folder directly while active.',
+  },
+  {
+    num: '03.',
+    title: 'Enable Developer Mode in Chrome',
+    body: 'Open chrome://extensions in a new browser tab and switch on the Developer mode toggle in the upper-right corner.',
+  },
+  {
+    num: '04.',
+    title: 'Load unpacked and refresh Gmail',
+    body: 'Click Load unpacked in the top-left corner, choose the extracted folder, and reload mail.google.com. Sender brand logos appear alongside incoming rows immediately.',
+  },
+];
+
+export function InstallGuide({
+  onDownloadZip,
+  isDownloading,
+}: InstallGuideProps) {
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText('chrome://extensions');
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
+        <div className="max-w-2xl">
+          <h2 className="font-display text-2xl font-semibold text-slate-900">
+            Install Pehchaan in Chrome, Brave, Arc, or Edge
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            No Chrome Web Store wait required. Load your customized Manifest V3 extension locally in under a minute.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onDownloadZip}
+          disabled={isDownloading}
+          className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60 transition-colors"
+        >
+          <Download className="h-4 w-4" />
+          {isDownloading ? 'Packaging ZIP...' : 'Download Extension .zip'}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {STEPS.map((step) => (
+          <div
+            key={step.num}
+            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6"
+          >
+            <div>
+              <span className="font-mono text-xs font-semibold text-blue-600 tabular-nums">
+                {step.num}
+              </span>
+              <h3 className="mt-2 font-display text-base font-semibold text-slate-900">
+                {step.title}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                {step.body}
+              </p>
+            </div>
+
+            {step.num === '03.' && (
+              <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <code className="font-mono text-xs text-slate-800">
+                  chrome://extensions
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopyUrl}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-blue-600 hover:text-blue-700"
+                >
+                  {copiedUrl ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy URL
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-6">
+        <h3 className="font-display text-sm font-semibold text-slate-900">
+          Permissions transparency
+        </h3>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+          Pehchaan only runs on <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">https://mail.google.com/*</code> and requests <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">storage</code> permission to save your shape, size, and custom domain preferences. It never reads email body contents or transmits your inbox data to any backend server.
+        </p>
+      </div>
+    </div>
+  );
+}
