@@ -312,6 +312,88 @@ export function classifyEmailSource(
   return 'promotional';
 }
 
+export const CUSTOM_RULE_ICONS: Record<
+  import('../types/extension').CustomRuleIconKey,
+  { label: string; paths: string[] }
+> = {
+  building: {
+    label: 'Company',
+    paths: [
+      'M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z',
+      'M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2',
+      'M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2',
+      'M10 6h4',
+      'M10 10h4',
+      'M10 14h4',
+      'M10 18h4',
+    ],
+  },
+  card: {
+    label: 'Billing',
+    paths: [
+      'M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Z',
+      'M2 10h20',
+    ],
+  },
+  shield: {
+    label: 'Security',
+    paths: [
+      'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
+      'm9 12 2 2 4-4',
+    ],
+  },
+  bag: {
+    label: 'Store',
+    paths: [
+      'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z',
+      'M3 6h18',
+      'M16 10a4 4 0 0 1-8 0',
+    ],
+  },
+  code: {
+    label: 'Dev',
+    paths: ['m18 16 4-4-4-4', 'm6 8-4 4 4 4', 'm14.5 4-5 16'],
+  },
+  file: {
+    label: 'Docs',
+    paths: [
+      'M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z',
+      'M14 2v6h6',
+      'M8 13h8',
+      'M8 17h8',
+    ],
+  },
+  globe: {
+    label: 'Web',
+    paths: [
+      'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z',
+      'M2 12h20',
+      'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20Z',
+    ],
+  },
+  bell: {
+    label: 'Alerts',
+    paths: [
+      'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9',
+      'M10.3 21a1.94 1.94 0 0 0 3.4 0',
+    ],
+  },
+};
+
+export function resolveEmailSource(
+  email: MockEmail,
+  customRules: CustomDomainRule[] = []
+): EmailSourceType {
+  const domain = extractDomainFromEmail(email.senderEmail);
+  const customMatch = customRules.find(
+    (r) => r.domain.trim().toLowerCase() === domain
+  );
+  if (customMatch?.sourceType) {
+    return customMatch.sourceType;
+  }
+  return email.sourceType;
+}
+
 export function hexToRgba(hex: string, alpha: number): string {
   const normalized = hex.replace('#', '');
   const full =

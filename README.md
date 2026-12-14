@@ -68,3 +68,8 @@ npm run build
 ## Privacy & Permissions
 
 The generated extension only runs on `https://mail.google.com/*` and uses `chrome.storage.sync` to persist your visual preferences. It never reads email body contents or sends inbox data to external servers.
+
+## Developer
+
+Built by **Aayush Sharma** — [aayush-ki-pehchan.vercel.app](https://aayush-ki-pehchan.vercel.app/)
+

@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import {
+  CUSTOM_RULE_ICONS,
   KNOWN_BRANDS,
   PERSONAL_WEBMAIL_DOMAINS,
   SOURCE_CATEGORY_META,
@@ -10,7 +11,11 @@ import {
   getMonogramStyle,
   hexToRgba,
 } from '../data/brands';
-import { EmailSourceType, ExtensionConfig } from '../types/extension';
+import {
+  CustomDomainRule,
+  EmailSourceType,
+  ExtensionConfig,
+} from '../types/extension';
 
 interface SenderLogoProps {
   senderName: string;
@@ -18,7 +23,10 @@ interface SenderLogoProps {
   config: ExtensionConfig;
   sourceType?: EmailSourceType;
   sizeOverride?: number;
+  ruleOverride?: CustomDomainRule;
 }
+
+type AutoLogoStage = 'clearbit' | 'favicon' | 'monogram';
 
 export function SenderLogo({
   senderName,
@@ -26,25 +34,41 @@ export function SenderLogo({
   config,
   sourceType,
   sizeOverride,
+  ruleOverride,
 }: SenderLogoProps) {
   const domain = extractDomainFromEmail(senderEmail);
-  const [faviconFailed, setFaviconFailed] = useState(false);
+  const [urlRuleFailed, setUrlRuleFailed] = useState(false);
+  const [autoStage, setAutoStage] = useState<AutoLogoStage>('clearbit');
+  const prevDomainRef = useRef(domain);
+
+  const customRule =
+    ruleOverride ??
+    config.customRules.find((r) => r.domain.trim().toLowerCase() === domain);
 
   useEffect(() => {
-    setFaviconFailed(false);
-  }, [domain, config.customRules]);
+    setUrlRuleFailed(false);
+  }, [domain, customRule?.customImageUrl, customRule?.logoMode, config.customRules]);
+
+  useEffect(() => {
+    if (prevDomainRef.current !== domain) {
+      prevDomainRef.current = domain;
+      setAutoStage('clearbit');
+    }
+  }, [domain]);
 
   if (!config.enabled || !config.showExtensionLogos || !domain) {
     return null;
   }
 
   const isPersonal = PERSONAL_WEBMAIL_DOMAINS.has(domain);
-  if (isPersonal && config.personalEmailMode === 'hide') {
+  if (isPersonal && !customRule && config.personalEmailMode === 'hide') {
     return null;
   }
 
   const resolvedSource =
-    sourceType ?? classifyEmailSource(senderEmail, '', config.customRules);
+    customRule?.sourceType ??
+    sourceType ??
+    classifyEmailSource(senderEmail, '', config.customRules);
   const categoryColor = config.categoryColors[resolvedSource];
   const categoryLabel = SOURCE_CATEGORY_META[resolvedSource].label;
 
@@ -63,9 +87,6 @@ export function SenderLogo({
       ? 'rounded-[8px]'
       : 'rounded-[3px]';
 
-  const customRule = config.customRules.find(
-    (r) => r.domain.trim().toLowerCase() === domain
-  );
   const knownBrand = KNOWN_BRANDS[domain];
   const initials = getInitials(customRule?.label || senderName, domain);
   const fallbackStyle = customRule
@@ -88,19 +109,55 @@ export function SenderLogo({
     : '';
 
   const renderInner = () => {
-    if (customRule?.customImageUrl && !faviconFailed) {
+    // 1. Custom rule with explicit Image URL
+    if (
+      customRule &&
+      (customRule.logoMode === 'url' ||
+        (!customRule.logoMode && customRule.customImageUrl)) &&
+      customRule.customImageUrl &&
+      !urlRuleFailed
+    ) {
       return (
         <img
           src={customRule.customImageUrl}
-          alt={`${senderName} logo`}
+          alt={`${customRule.label || senderName} logo`}
           referrerPolicy="no-referrer"
-          onError={() => setFaviconFailed(true)}
+          onError={() => setUrlRuleFailed(true)}
           className="h-full w-full object-contain bg-white"
         />
       );
     }
 
-    if (customRule && !customRule.customImageUrl) {
+    // 2. Custom rule with built-in vector icon glyph
+    if (customRule && customRule.logoMode === 'icon' && customRule.iconKey) {
+      const iconDef = CUSTOM_RULE_ICONS[customRule.iconKey];
+      const iconPx = Math.round(size * 0.56);
+      return (
+        <span
+          className="flex h-full w-full items-center justify-center"
+          style={{ backgroundColor: customRule.color }}
+        >
+          <svg
+            width={iconPx}
+            height={iconPx}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {iconDef.paths.map((d, idx) => (
+              <path key={idx} d={d} />
+            ))}
+          </svg>
+        </span>
+      );
+    }
+
+    // 3. Custom rule monogram badge
+    if (customRule) {
       return (
         <span
           className="flex h-full w-full items-center justify-center font-bold tracking-tight"
@@ -115,6 +172,7 @@ export function SenderLogo({
       );
     }
 
+    // 4. Built-in known brand vector SVG
     if (knownBrand) {
       const iconPx = Math.round(size * 0.56);
       return (
@@ -135,20 +193,37 @@ export function SenderLogo({
       );
     }
 
-    if (!isPersonal && !faviconFailed) {
-      const faviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(
-        domain
-      )}&sz=64`;
+    // 5. Automated Clearbit -> Google S2 Favicon cascade for corporate domains
+    if (!isPersonal && autoStage === 'clearbit') {
       return (
         <img
-          src={faviconUrl}
+          src={`https://logo.clearbit.com/${encodeURIComponent(domain)}?size=128`}
           alt={`${senderName} logo`}
           referrerPolicy="no-referrer"
-          onError={() => setFaviconFailed(true)}
+          onError={() => setAutoStage('favicon')}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth === 0) {
+              setAutoStage('favicon');
+            }
+          }}
+          className="h-full w-full object-contain bg-white"
+        />
+      );
+    }
+
+    if (!isPersonal && autoStage === 'favicon') {
+      return (
+        <img
+          src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(
+            domain
+          )}&sz=128`}
+          alt={`${senderName} logo`}
+          referrerPolicy="no-referrer"
+          onError={() => setAutoStage('monogram')}
           onLoad={(e) => {
             const img = e.currentTarget;
             if (img.naturalWidth <= 16 && img.naturalHeight <= 16) {
-              setFaviconFailed(true);
+              setAutoStage('monogram');
             }
           }}
           className="h-full w-full object-contain bg-white p-[2px]"
@@ -156,6 +231,7 @@ export function SenderLogo({
       );
     }
 
+    // 6. Deterministic monogram fallback
     return (
       <span
         className="flex h-full w-full items-center justify-center font-bold tracking-tight"

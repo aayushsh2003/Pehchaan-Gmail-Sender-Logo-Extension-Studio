@@ -29,6 +29,7 @@ import {
   SOURCE_CATEGORY_META,
   extractDomainFromEmail,
   hexToRgba,
+  resolveEmailSource,
 } from '../data/brands';
 import { SenderLogo } from './SenderLogo';
 
@@ -130,9 +131,13 @@ export function GmailPreview({
 
   const isDark = config.gmailTheme === 'dark';
 
+  const getEffectiveSource = (email: MockEmail): EmailSourceType =>
+    resolveEmailSource(email, config.customRules);
+
   const filteredEmails = emails.filter((email) => {
+    const effectiveSource = getEffectiveSource(email);
     const matchesFilter =
-      activeFilter === 'all' || email.sourceType === activeFilter;
+      activeFilter === 'all' || effectiveSource === activeFilter;
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
       !q ||
@@ -140,7 +145,7 @@ export function GmailPreview({
       email.senderEmail.toLowerCase().includes(q) ||
       email.subject.toLowerCase().includes(q) ||
       email.snippet.toLowerCase().includes(q) ||
-      SOURCE_CATEGORY_META[email.sourceType].label.toLowerCase().includes(q);
+      SOURCE_CATEGORY_META[effectiveSource].label.toLowerCase().includes(q);
     return matchesFilter && matchesQuery;
   });
 
@@ -185,17 +190,20 @@ export function GmailPreview({
   };
 
   const countBySource = (source: InboxFilter) =>
-    emails.filter((e) => source === 'all' || e.sourceType === source).length;
+    emails.filter(
+      (e) => source === 'all' || getEffectiveSource(e) === source
+    ).length;
 
   const unreadCountBySource = (source: InboxFilter) =>
     emails.filter(
-      (e) => e.unread && (source === 'all' || e.sourceType === source)
+      (e) => e.unread && (source === 'all' || getEffectiveSource(e) === source)
     ).length;
 
   const renderEmailRow = (email: MockEmail, groupedMode = false) => {
     const isSelected = selectedIds.has(email.id);
-    const catColor = config.categoryColors[email.sourceType];
-    const catLabel = SOURCE_CATEGORY_META[email.sourceType].label;
+    const effectiveSource = getEffectiveSource(email);
+    const catColor = config.categoryColors[effectiveSource];
+    const catLabel = SOURCE_CATEGORY_META[effectiveSource].label;
     const themed = config.categoryTheming && config.showExtensionLogos && config.enabled;
 
     const rowBgStyle = themed
@@ -261,7 +269,7 @@ export function GmailPreview({
           <SenderLogo
             senderName={email.senderName}
             senderEmail={email.senderEmail}
-            sourceType={email.sourceType}
+            sourceType={effectiveSource}
             config={config}
           />
           <span
@@ -645,9 +653,9 @@ export function GmailPreview({
             {openEmail ? (
               /* Email Reader Detail View with Category Color Theme */
               (() => {
-                const catColor = config.categoryColors[openEmail.sourceType];
-                const catLabel =
-                  SOURCE_CATEGORY_META[openEmail.sourceType].label;
+                const effectiveSource = getEffectiveSource(openEmail);
+                const catColor = config.categoryColors[effectiveSource];
+                const catLabel = SOURCE_CATEGORY_META[effectiveSource].label;
                 const themed = config.categoryTheming;
 
                 return (
@@ -733,7 +741,7 @@ export function GmailPreview({
                       >
                         <div className="flex items-center gap-2 text-xs font-medium">
                           <SourceIcon
-                            type={openEmail.sourceType}
+                            type={effectiveSource}
                             color={themed ? catColor : '#64748B'}
                           />
                           <span
@@ -760,7 +768,7 @@ export function GmailPreview({
                             <SenderLogo
                               senderName={openEmail.senderName}
                               senderEmail={openEmail.senderEmail}
-                              sourceType={openEmail.sourceType}
+                              sourceType={effectiveSource}
                               config={config}
                               sizeOverride={36}
                             />
@@ -887,7 +895,7 @@ export function GmailPreview({
                   <div className="flex flex-col gap-4 p-4">
                     {SOURCE_ORDER.map((source) => {
                       const groupEmails = filteredEmails.filter(
-                        (e) => e.sourceType === source
+                        (e) => getEffectiveSource(e) === source
                       );
                       if (groupEmails.length === 0) return null;
 

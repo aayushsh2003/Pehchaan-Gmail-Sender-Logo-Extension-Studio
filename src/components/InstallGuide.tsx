@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Check, Download } from 'lucide-react';
+import { Copy, Check, Download, ExternalLink } from 'lucide-react';
 
 interface InstallGuideProps {
   onDownloadZip: () => void;
@@ -114,13 +114,37 @@ export function InstallGuide({
         ))}
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <h3 className="font-display text-sm font-semibold text-slate-900">
-          Permissions transparency
-        </h3>
-        <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-          Pehchaan only runs on <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">https://mail.google.com/*</code> and requests <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">storage</code> permission to save your shape, size, and custom domain preferences. It never reads email body contents or transmits your inbox data to any backend server.
-        </p>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
+          <h3 className="font-display text-sm font-semibold text-slate-900">
+            Permissions transparency
+          </h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            Pehchaan only runs on <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">https://mail.google.com/*</code> and requests <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">storage</code> permission to save your shape, size, and custom domain preferences. It never reads email body contents or transmits your inbox data to any backend server.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between gap-4">
+          <div>
+            <h3 className="font-display text-sm font-semibold text-slate-900">
+              Developer
+            </h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+              Created by <span className="font-medium text-slate-900">Aayush Sharma</span>. Explore more projects, updates, and contact details on the developer site.
+            </p>
+          </div>
+          <div>
+            <a
+              href="https://aayush-ki-pehchan.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-700"
+            >
+              <span>aayush-ki-pehchan.vercel.app</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </div>
       </div>
     </div>
   );

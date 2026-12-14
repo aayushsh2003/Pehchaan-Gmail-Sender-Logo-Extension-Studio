@@ -6,11 +6,24 @@ export type EmailSourceType = 'transactional' | 'social' | 'promotional' | 'pers
 export type InboxFilter = 'all' | EmailSourceType;
 export type InboxGroupingMode = 'grouped' | 'list';
 
+export type CustomRuleLogoMode = 'monogram' | 'icon' | 'url';
+export type CustomRuleIconKey =
+  | 'building'
+  | 'card'
+  | 'shield'
+  | 'bag'
+  | 'code'
+  | 'file'
+  | 'globe'
+  | 'bell';
+
 export interface CustomDomainRule {
   id: string;
   domain: string;
   label: string;
   color: string;
+  logoMode?: CustomRuleLogoMode;
+  iconKey?: CustomRuleIconKey;
   customImageUrl?: string;
   sourceType?: EmailSourceType;
 }

@@ -271,6 +271,14 @@ export default function App() {
                   config={config}
                   onUpdateConfig={updateConfig}
                   onResetConfig={resetConfig}
+                  onTestDomainRule={(name, email, sourceType) =>
+                    handleSimulateIncoming(
+                      name,
+                      email,
+                      `Custom rule verification for ${name}`,
+                      sourceType ?? 'auto'
+                    )
+                  }
                 />
               </div>
             </div>
@@ -302,8 +310,30 @@ export default function App() {
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-4 text-xs text-slate-500">
-          <span>Pehchaan Chrome Extension Studio</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Pehchaan Chrome Extension Studio</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Built by{' '}
+              <a
+                href="https://aayush-ki-pehchan.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-slate-700 hover:text-blue-600 underline decoration-slate-300 underline-offset-2 transition-colors"
+              >
+                Aayush Sharma
+              </a>
+            </span>
+          </div>
           <div className="flex items-center gap-4">
+            <a
+              href="https://aayush-ki-pehchan.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-slate-900 transition-colors"
+            >
+              Developer portfolio
+            </a>
             <button
               type="button"
               onClick={() => setActiveTab('files')}

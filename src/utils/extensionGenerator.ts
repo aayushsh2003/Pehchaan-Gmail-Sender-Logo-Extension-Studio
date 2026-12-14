@@ -1,3 +1,4 @@
+import { CUSTOM_RULE_ICONS } from '../data/brands';
 import { ExtensionConfig } from '../types/extension';
 
 export interface GeneratedExtensionFile {
@@ -14,6 +15,8 @@ export function generateExtensionFiles(config: ExtensionConfig): GeneratedExtens
       {
         label: string;
         color: string;
+        logoMode?: string;
+        iconKey?: string;
         customImageUrl?: string;
         sourceType?: string;
       }
@@ -24,6 +27,8 @@ export function generateExtensionFiles(config: ExtensionConfig): GeneratedExtens
       acc[normalized] = {
         label: rule.label || normalized,
         color: rule.color || '#2563EB',
+        ...(rule.logoMode ? { logoMode: rule.logoMode } : {}),
+        ...(rule.iconKey ? { iconKey: rule.iconKey } : {}),
         ...(rule.customImageUrl ? { customImageUrl: rule.customImageUrl } : {}),
         ...(rule.sourceType ? { sourceType: rule.sourceType } : {}),
       };
@@ -36,11 +41,14 @@ export function generateExtensionFiles(config: ExtensionConfig): GeneratedExtens
       manifest_version: 3,
       name: 'Pehchaan — Gmail Sender Logos & Source Themes',
       version: '1.1.0',
+      author: 'Aayush Sharma',
+      homepage_url: 'https://aayush-ki-pehchan.vercel.app/',
       description:
         'Displays crisp sender brand logos, classifies incoming mail by source type, and applies color themes inside Gmail.',
       permissions: ['storage'],
       host_permissions: [
         'https://mail.google.com/*',
+        'https://logo.clearbit.com/*',
         'https://www.google.com/*',
         'https://icons.duckduckgo.com/*',
       ],
@@ -244,6 +252,12 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     personal: 'Personal'
   };
 
+  const RULE_ICONS = ${JSON.stringify(
+    Object.fromEntries(
+      Object.entries(CUSTOM_RULE_ICONS).map(([k, v]) => [k, v.paths])
+    )
+  )};
+
   let currentSettings = { ...DEFAULT_SETTINGS };
   let rafScheduled = false;
 
@@ -364,15 +378,13 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     box.style.width = size + 'px';
     box.style.height = size + 'px';
 
-    const initials = getInitials(senderName, domain);
+    const initials = getInitials(customRule?.label || senderName, domain);
     const fallbackColor = customRule?.color || (themed && isPersonal ? categoryColor : hashColor(domain));
 
-    if (isPersonal) {
-      box.appendChild(buildMonogramNode(initials, fallbackColor, size));
-    } else if (customRule && customRule.customImageUrl) {
+    if (customRule && (customRule.logoMode === 'url' || (!customRule.logoMode && customRule.customImageUrl)) && customRule.customImageUrl) {
       const img = document.createElement('img');
       img.className = 'mb-logo-img';
-      img.alt = senderName || domain;
+      img.alt = customRule.label || senderName || domain;
       img.referrerPolicy = 'no-referrer';
       img.src = customRule.customImageUrl;
       img.onerror = () => {
@@ -380,23 +392,42 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
         box.appendChild(buildMonogramNode(initials, fallbackColor, size));
       };
       box.appendChild(img);
+    } else if (customRule && customRule.logoMode === 'icon' && customRule.iconKey && RULE_ICONS[customRule.iconKey]) {
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'mb-logo-monogram';
+      iconWrap.style.backgroundColor = fallbackColor;
+      const iconPx = Math.round(size * 0.56);
+      const pathTags = RULE_ICONS[customRule.iconKey].map((d) => '<path d="' + d + '"></path>').join('');
+      iconWrap.innerHTML = '<svg width="' + iconPx + '" height="' + iconPx + '" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' + pathTags + '</svg>';
+      box.appendChild(iconWrap);
+    } else if (customRule) {
+      box.appendChild(buildMonogramNode(initials, fallbackColor, size));
+    } else if (isPersonal) {
+      box.appendChild(buildMonogramNode(initials, fallbackColor, size));
     } else {
       const img = document.createElement('img');
       img.className = 'mb-logo-img';
       img.alt = senderName || domain;
       img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
-      img.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&sz=64';
-      img.onerror = () => {
-        box.innerHTML = '';
-        box.appendChild(buildMonogramNode(initials, fallbackColor, size));
-      };
-      img.onload = () => {
-        if (img.naturalWidth <= 16 && img.naturalHeight <= 16) {
+      let stage = 'clearbit';
+      const fallbackToFavicon = () => {
+        if (stage === 'clearbit') {
+          stage = 'favicon';
+          img.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&sz=128';
+        } else {
           box.innerHTML = '';
           box.appendChild(buildMonogramNode(initials, fallbackColor, size));
         }
       };
+      img.onerror = fallbackToFavicon;
+      img.onload = () => {
+        if (stage === 'favicon' && img.naturalWidth <= 16 && img.naturalHeight <= 16) {
+          box.innerHTML = '';
+          box.appendChild(buildMonogramNode(initials, fallbackColor, size));
+        }
+      };
+      img.src = 'https://logo.clearbit.com/' + encodeURIComponent(domain) + '?size=128';
       box.appendChild(img);
     }
 
@@ -597,6 +628,7 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
 
       <footer class="popup-footer">
         <span id="status-msg">Synced to Gmail tabs</span>
+        <a href="https://aayush-ki-pehchan.vercel.app/" target="_blank" rel="noopener noreferrer" class="dev-link">By Aayush</a>
       </footer>
     </div>
     <script src="popup.js"></script>
@@ -744,10 +776,23 @@ input:checked + .slider:before {
 }
 
 .popup-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding-top: 10px;
   border-top: 1px solid #e2e8f0;
   font-size: 11px;
   color: #64748b;
+}
+
+.dev-link {
+  color: #475569;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.dev-link:hover {
+  color: #2563eb;
 }
 `;
 
@@ -823,6 +868,10 @@ How to install in Google Chrome, Brave, Arc, or Edge:
 4. Click "Load unpacked" in the top-left corner and select the unzipped folder.
 5. Open or refresh https://mail.google.com — sender logos and source category color themes will appear automatically!
 6. Click the Pehchaan extension icon in your Chrome toolbar anytime to adjust logo shape, size, or category theming.
+
+Developer
+---------
+Built by Aayush Sharma — https://aayush-ki-pehchan.vercel.app/
 `;
 
   return [

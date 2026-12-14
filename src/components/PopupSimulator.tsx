@@ -212,10 +212,20 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
                 </label>
               </div>
 
-              <div className="border-t border-slate-200 pt-2.5 text-[11px] text-slate-500">
-                {config.enabled
-                  ? 'Active · Synced with Gmail Preview'
-                  : 'Paused · Logos hidden in Gmail'}
+              <div className="flex items-center justify-between border-t border-slate-200 pt-2.5 text-[11px] text-slate-500">
+                <span>
+                  {config.enabled
+                    ? 'Active · Synced'
+                    : 'Paused'}
+                </span>
+                <a
+                  href="https://aayush-ki-pehchan.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-slate-600 hover:text-blue-600 transition-colors"
+                >
+                  By Aayush
+                </a>
               </div>
             </div>
           </div>
