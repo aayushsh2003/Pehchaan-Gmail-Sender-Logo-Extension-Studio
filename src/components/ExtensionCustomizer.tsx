@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, FormEvent } from 'react';
+import { useState, useEffect, useRef, FormEvent, ChangeEvent } from 'react';
 import {
   Plus,
   Trash2,
@@ -10,6 +10,10 @@ import {
   X,
   Check,
   Tag,
+  Upload,
+  Download,
+  FileJson,
+  FlaskConical,
 } from 'lucide-react';
 import {
   CustomDomainRule,
@@ -22,17 +26,28 @@ import {
   LogoSize,
 } from '../types/extension';
 import {
+  ALL_CATEGORIES,
   CUSTOM_RULE_ICONS,
   DEFAULT_CUSTOM_RULES,
   SOURCE_CATEGORY_META,
   classifyEmailSource,
   hexToRgba,
+  inspectEmailResolution,
+  isValidSafeLogoUrl,
 } from '../data/brands';
 import {
   BrandLogoCandidate,
   fetchBrandLogosForDomain,
   normalizeDomainInput,
+  readUploadedLogoFile,
 } from '../utils/logoFetcher';
+import {
+  BackupImportMode,
+  downloadRulesBackupFile,
+  getExportableCustomRules,
+  mergeBackupIntoConfig,
+  parseAndValidateRulesBackup,
+} from '../utils/ruleBackup';
 import { SenderLogo } from './SenderLogo';
 
 interface ExtensionCustomizerProps {
@@ -42,25 +57,18 @@ interface ExtensionCustomizerProps {
   onTestDomainRule?: (
     senderName: string,
     senderEmail: string,
-    sourceType?: EmailSourceType
+    sourceType?: EmailSourceType,
+    labels?: string[]
   ) => void;
 }
 
 const PRESET_COLORS = [
   '#2563EB',
   '#0D9488',
-  '#4F46E5',
+  '#7C3AED',
   '#D97706',
-  '#DC2626',
+  '#B91C1C',
   '#111827',
-];
-
-const SOURCE_ORDER: EmailSourceType[] = [
-  'exams',
-  'transactional',
-  'social',
-  'promotional',
-  'personal',
 ];
 
 const ICON_KEYS = Object.keys(CUSTOM_RULE_ICONS) as CustomRuleIconKey[];
@@ -72,29 +80,62 @@ export function ExtensionCustomizer({
   onTestDomainRule,
 }: ExtensionCustomizerProps) {
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [ruleSenderEmail, setRuleSenderEmail] = useState('');
   const [ruleDomain, setRuleDomain] = useState('');
   const [ruleLabel, setRuleLabel] = useState('');
+  const [ruleMonogramText, setRuleMonogramText] = useState('');
   const [ruleColor, setRuleColor] = useState('#2563EB');
-  const [ruleLogoMode, setRuleLogoMode] = useState<CustomRuleLogoMode>('monogram');
+  const [ruleLogoMode, setRuleLogoMode] =
+    useState<CustomRuleLogoMode>('monogram');
   const [ruleIconKey, setRuleIconKey] = useState<CustomRuleIconKey>('building');
   const [ruleImageUrl, setRuleImageUrl] = useState('');
+  const [ruleUploadedDataUrl, setRuleUploadedDataUrl] = useState('');
   const [ruleSourceType, setRuleSourceType] = useState<EmailSourceType | 'auto'>(
     'auto'
   );
+  const [ruleGmailLabel, setRuleGmailLabel] = useState('');
+  const [rulePriority, setRulePriority] = useState(50);
+  const [ruleEnabled, setRuleEnabled] = useState(true);
   const [domainError, setDomainError] = useState('');
 
+  // Label editor state
   const [newLabelName, setNewLabelName] = useState('');
-  const [newLabelTarget, setNewLabelTarget] = useState<EmailSourceType>('exams');
+  const [newLabelDesc, setNewLabelDesc] = useState('');
+  const [newLabelTarget, setNewLabelTarget] =
+    useState<EmailSourceType>('exams');
   const [newLabelColor, setNewLabelColor] = useState('#B91C1C');
 
+  // Cached logo probing
   const [isFetchingLogos, setIsFetchingLogos] = useState(false);
   const [fetchedDomain, setFetchedDomain] = useState('');
-  const [logoCandidates, setLogoCandidates] = useState<BrandLogoCandidate[]>([]);
+  const [logoCandidates, setLogoCandidates] = useState<BrandLogoCandidate[]>(
+    []
+  );
   const fetchSeqRef = useRef(0);
 
-  const cleanedDraftDomain = normalizeDomainInput(ruleDomain);
+  // Rule Tester state
+  const [showRuleTester, setShowRuleTester] = useState(false);
+  const [testEmail, setTestEmail] = useState('crpd@sbi.co.in');
+  const [testSubject, setTestSubject] = useState(
+    'SBI PO Preliminary Examination Call Letter'
+  );
+  const [testLabelInput, setTestLabelInput] = useState('Exam Registrations');
 
-  // Automatically probe Clearbit & domain favicons as user types a valid domain
+  // JSON Backup & Restore state
+  const [backupImportMode, setBackupImportMode] =
+    useState<BackupImportMode>('merge');
+  const [includePresetsInBackup, setIncludePresetsInBackup] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const cleanedDraftDomain = normalizeDomainInput(
+    ruleDomain || (ruleSenderEmail.includes('@') ? ruleSenderEmail : '')
+  );
+
+  // Automatically probe cached favicon providers when drafting a valid domain
   useEffect(() => {
     if (!cleanedDraftDomain || !cleanedDraftDomain.includes('.')) {
       setLogoCandidates([]);
@@ -130,9 +171,11 @@ export function ExtensionCustomizer({
   }, [cleanedDraftDomain]);
 
   const handleManualFetchLogos = async () => {
-    const cleaned = normalizeDomainInput(ruleDomain);
+    const cleaned = cleanedDraftDomain;
     if (!cleaned || !cleaned.includes('.')) {
-      setDomainError('Enter a valid domain first (for example, stripe.com).');
+      setDomainError(
+        'Enter a valid domain or sender email first (for example, stripe.com).'
+      );
       return;
     }
 
@@ -140,7 +183,7 @@ export function ExtensionCustomizer({
     const seq = ++fetchSeqRef.current;
     setIsFetchingLogos(true);
 
-    const result = await fetchBrandLogosForDomain(cleaned);
+    const result = await fetchBrandLogosForDomain(cleaned, true);
     if (fetchSeqRef.current !== seq) return;
 
     setIsFetchingLogos(false);
@@ -153,24 +196,47 @@ export function ExtensionCustomizer({
     }
   };
 
+  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const res = await readUploadedLogoFile(file);
+    if (res.error) {
+      setDomainError(res.error);
+      return;
+    }
+    if (res.dataUrl) {
+      setDomainError('');
+      setRuleUploadedDataUrl(res.dataUrl);
+      setRuleLogoMode('upload');
+    }
+  };
+
   const draftRulePreview: CustomDomainRule = {
     id: editingRuleId || 'draft-preview',
+    senderEmail: ruleSenderEmail.trim().toLowerCase() || undefined,
     domain: cleanedDraftDomain || 'acme.io',
     label:
       ruleLabel.trim() ||
       (cleanedDraftDomain ? cleanedDraftDomain.split('.')[0] : 'Acme'),
+    monogramText: ruleMonogramText.trim().toUpperCase() || undefined,
     color: ruleColor,
     logoMode: ruleLogoMode,
     iconKey: ruleLogoMode === 'icon' ? ruleIconKey : undefined,
     customImageUrl:
       ruleLogoMode === 'url' ? ruleImageUrl.trim() || undefined : undefined,
+    uploadedLogoDataUrl:
+      ruleLogoMode === 'upload' ? ruleUploadedDataUrl || undefined : undefined,
     sourceType: ruleSourceType === 'auto' ? undefined : ruleSourceType,
+    gmailLabel: ruleGmailLabel.trim() || undefined,
+    priority: rulePriority,
+    enabled: ruleEnabled,
+    isPreset: false,
   };
 
   const draftResolvedSource: EmailSourceType =
     ruleSourceType === 'auto'
       ? classifyEmailSource(
-          `hello@${cleanedDraftDomain || 'acme.io'}`,
+          ruleSenderEmail.trim() || `hello@${cleanedDraftDomain || 'acme.io'}`,
           '',
           []
         )
@@ -178,13 +244,19 @@ export function ExtensionCustomizer({
 
   const resetRuleForm = () => {
     setEditingRuleId(null);
+    setRuleSenderEmail('');
     setRuleDomain('');
     setRuleLabel('');
+    setRuleMonogramText('');
     setRuleColor('#2563EB');
     setRuleLogoMode('monogram');
     setRuleIconKey('building');
     setRuleImageUrl('');
+    setRuleUploadedDataUrl('');
     setRuleSourceType('auto');
+    setRuleGmailLabel('');
+    setRulePriority(50);
+    setRuleEnabled(true);
     setDomainError('');
     setLogoCandidates([]);
     setFetchedDomain('');
@@ -192,35 +264,79 @@ export function ExtensionCustomizer({
 
   const handleSaveRule = (e: FormEvent) => {
     e.preventDefault();
-    const cleaned = normalizeDomainInput(ruleDomain);
+    const cleanedEmail = ruleSenderEmail.trim().toLowerCase();
+    if (cleanedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+      setDomainError('Enter a valid exact sender email or leave it blank.');
+      return;
+    }
 
-    if (!cleaned || !cleaned.includes('.')) {
+    const cleanedDomain = normalizeDomainInput(
+      ruleDomain || (cleanedEmail ? cleanedEmail : '')
+    );
+
+    if (!cleanedDomain || !cleanedDomain.includes('.')) {
       setDomainError('Enter a valid sender domain (for example, acme.io).');
       return;
     }
 
-    if (ruleLogoMode === 'url' && !ruleImageUrl.trim()) {
-      setDomainError('Select a fetched logo, paste an image URL, or switch modes.');
+    if (ruleLogoMode === 'url' && !isValidSafeLogoUrl(ruleImageUrl)) {
+      setDomainError(
+        'Enter a valid HTTPS logo URL (or select a fetched icon above).'
+      );
+      return;
+    }
+
+    if (
+      ruleLogoMode === 'upload' &&
+      !isValidSafeLogoUrl(ruleUploadedDataUrl)
+    ) {
+      setDomainError('Upload a valid PNG, JPG, WebP, or SVG logo image.');
       return;
     }
 
     setDomainError('');
 
+    const existingEditing = editingRuleId
+      ? config.customRules.find((r) => r.id === editingRuleId)
+      : undefined;
+
     const nextRule: CustomDomainRule = {
       id: editingRuleId || `rule-${Date.now()}`,
-      domain: cleaned,
-      label: ruleLabel.trim() || cleaned.split('.')[0],
+      senderEmail: cleanedEmail || undefined,
+      domain: cleanedDomain,
+      label: ruleLabel.trim() || cleanedDomain.split('.')[0],
+      monogramText: ruleMonogramText.trim().toUpperCase() || undefined,
       color: ruleColor,
       logoMode: ruleLogoMode,
       iconKey: ruleLogoMode === 'icon' ? ruleIconKey : undefined,
       customImageUrl:
         ruleLogoMode === 'url' ? ruleImageUrl.trim() || undefined : undefined,
+      uploadedLogoDataUrl:
+        ruleLogoMode === 'upload'
+          ? ruleUploadedDataUrl || undefined
+          : undefined,
       sourceType: ruleSourceType === 'auto' ? undefined : ruleSourceType,
+      gmailLabel: ruleGmailLabel.trim() || undefined,
+      priority: Number.isFinite(rulePriority)
+        ? Math.max(1, Math.min(100, rulePriority))
+        : 50,
+      enabled: ruleEnabled,
+      // When user explicitly saves/edits a rule, mark as user-prioritized unless untouched preset
+      isPreset:
+        existingEditing?.isPreset &&
+        ruleLogoMode === 'preset' &&
+        (rulePriority ?? 10) <= 10
+          ? true
+          : false,
     };
 
-    const remaining = config.customRules.filter(
-      (r) => r.id !== editingRuleId && r.domain.toLowerCase() !== cleaned
-    );
+    const remaining = config.customRules.filter((r) => {
+      if (editingRuleId && r.id === editingRuleId) return false;
+      const sameEmail =
+        (r.senderEmail || '').toLowerCase() === (nextRule.senderEmail || '');
+      const sameDomain = r.domain.toLowerCase() === cleanedDomain;
+      return !(sameEmail && sameDomain);
+    });
 
     onUpdateConfig({
       customRules: [nextRule, ...remaining],
@@ -231,16 +347,37 @@ export function ExtensionCustomizer({
 
   const handleEditRule = (rule: CustomDomainRule) => {
     setEditingRuleId(rule.id);
+    setRuleSenderEmail(rule.senderEmail || '');
     setRuleDomain(rule.domain);
     setRuleLabel(rule.label);
+    setRuleMonogramText(rule.monogramText || '');
     setRuleColor(rule.color || '#2563EB');
     setRuleLogoMode(
-      rule.logoMode || (rule.customImageUrl ? 'url' : rule.iconKey ? 'icon' : 'monogram')
+      rule.logoMode ||
+        (rule.uploadedLogoDataUrl
+          ? 'upload'
+          : rule.customImageUrl
+          ? 'url'
+          : rule.iconKey
+          ? 'icon'
+          : 'monogram')
     );
     setRuleIconKey(rule.iconKey || 'building');
     setRuleImageUrl(rule.customImageUrl || '');
+    setRuleUploadedDataUrl(rule.uploadedLogoDataUrl || '');
     setRuleSourceType(rule.sourceType || 'auto');
+    setRuleGmailLabel(rule.gmailLabel || '');
+    setRulePriority(rule.priority ?? (rule.isPreset ? 10 : 50));
+    setRuleEnabled(rule.enabled !== false);
     setDomainError('');
+  };
+
+  const handleToggleRuleEnabled = (id: string) => {
+    onUpdateConfig({
+      customRules: config.customRules.map((r) =>
+        r.id === id ? { ...r, enabled: r.enabled === false } : r
+      ),
+    });
   };
 
   const handleRemoveRule = (id: string) => {
@@ -261,6 +398,14 @@ export function ExtensionCustomizer({
     });
   };
 
+  const handleToggleCategoryEnabled = (source: EmailSourceType) => {
+    const active = config.enabledCategories.includes(source);
+    const next = active
+      ? config.enabledCategories.filter((c) => c !== source)
+      : [...config.enabledCategories, source];
+    onUpdateConfig({ enabledCategories: next });
+  };
+
   const handleAddLabelRule = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = newLabelName.trim();
@@ -268,21 +413,28 @@ export function ExtensionCustomizer({
     const nextRule: GmailLabelRule = {
       id: `lbl-${Date.now()}`,
       labelName: trimmed,
-      description: `Matches Gmail label "${trimmed}"`,
+      description: newLabelDesc.trim() || `Existing Gmail label "${trimmed}"`,
       color: newLabelColor,
+      applyTint: true,
+      showBadge: true,
       targetSource: newLabelTarget,
+      enabled: true,
     };
     const filtered = config.labelRules.filter(
       (r) => r.labelName.trim().toLowerCase() !== trimmed.toLowerCase()
     );
     onUpdateConfig({ labelRules: [...filtered, nextRule] });
     setNewLabelName('');
+    setNewLabelDesc('');
   };
 
-  const handleUpdateLabelColor = (id: string, color: string) => {
+  const handleUpdateLabelRule = (
+    id: string,
+    patch: Partial<GmailLabelRule>
+  ) => {
     onUpdateConfig({
       labelRules: config.labelRules.map((lr) =>
-        lr.id === id ? { ...lr, color } : lr
+        lr.id === id ? { ...lr, ...patch } : lr
       ),
     });
   };
@@ -296,13 +448,17 @@ export function ExtensionCustomizer({
   const hasMissingPresets = DEFAULT_CUSTOM_RULES.some(
     (preset) =>
       !config.customRules.some(
-        (r) => r.domain.trim().toLowerCase() === preset.domain.toLowerCase()
+        (r) =>
+          !r.senderEmail &&
+          r.domain.trim().toLowerCase() === preset.domain.toLowerCase()
       )
   );
 
   const handleRestorePresets = () => {
     const existingDomains = new Set(
-      config.customRules.map((r) => r.domain.trim().toLowerCase())
+      config.customRules
+        .filter((r) => !r.senderEmail)
+        .map((r) => r.domain.trim().toLowerCase())
     );
     const missing = DEFAULT_CUSTOM_RULES.filter(
       (preset) => !existingDomains.has(preset.domain.toLowerCase())
@@ -312,7 +468,84 @@ export function ExtensionCustomizer({
     });
   };
 
+  const exportableRuleCount = getExportableCustomRules(
+    config.customRules,
+    includePresetsInBackup
+  ).length;
+
+  const handleExportBackup = () => {
+    try {
+      const { filename, ruleCount, labelCount } = downloadRulesBackupFile(
+        config,
+        { includePresets: includePresetsInBackup, includeCategoryPrefs: true }
+      );
+      setBackupFeedback({
+        type: 'success',
+        message: `Exported ${ruleCount} rule${ruleCount === 1 ? '' : 's'} and ${labelCount} label${labelCount === 1 ? '' : 's'} to ${filename}.`,
+      });
+    } catch {
+      setBackupFeedback({
+        type: 'error',
+        message: 'Could not generate backup JSON file.',
+      });
+    }
+  };
+
+  const handleImportBackupFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const parsed = parseAndValidateRulesBackup(text);
+      if (!parsed.ok) {
+        setBackupFeedback({ type: 'error', message: parsed.error });
+        return;
+      }
+
+      const nextConfig = mergeBackupIntoConfig(
+        config,
+        parsed.data,
+        backupImportMode
+      );
+
+      onUpdateConfig({
+        customRules: nextConfig.customRules,
+        labelRules: nextConfig.labelRules,
+        categoryColors: nextConfig.categoryColors,
+        enabledCategories: nextConfig.enabledCategories,
+      });
+
+      setBackupFeedback({
+        type: 'success',
+        message: `Imported ${parsed.data.customRules.length} rule${
+          parsed.data.customRules.length === 1 ? '' : 's'
+        } and ${parsed.data.labelRules.length} label${
+          parsed.data.labelRules.length === 1 ? '' : 's'
+        } (${backupImportMode === 'merge' ? 'merged' : 'replaced user settings'}).`,
+      });
+    } catch {
+      setBackupFeedback({
+        type: 'error',
+        message: 'Unable to read the selected JSON backup file.',
+      });
+    }
+  };
+
   const loadedCandidates = logoCandidates.filter((c) => c.status === 'loaded');
+
+  const testLabelsParsed = testLabelInput
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const testResolution = inspectEmailResolution(
+    testEmail || 'noreply@ibps.in',
+    testSubject,
+    testLabelsParsed,
+    config
+  );
 
   return (
     <aside className="flex flex-col rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
@@ -320,10 +553,10 @@ export function ExtensionCustomizer({
       <div className="flex items-center justify-between px-5 py-4">
         <div>
           <h2 className="font-display text-sm font-semibold text-slate-900">
-            Extension Appearance
+            Extension Customizer
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Changes update both preview and exported code
+            Synced to live preview &amp; Manifest V3 export
           </p>
         </div>
         <button
@@ -420,15 +653,15 @@ export function ExtensionCustomizer({
         </div>
       </div>
 
-      {/* Source Categorization & Color Themes */}
+      {/* 8-Category Themes, Ring/Tint Controls & Category Filtering */}
       <div className="flex flex-col gap-3 px-5 py-4">
         <label className="flex items-center justify-between gap-3 cursor-pointer">
           <div>
             <span className="block text-xs font-semibold text-slate-900">
-              Source category color themes
+              Category themes (8 groups)
             </span>
             <span className="block text-[11px] text-slate-500 mt-0.5">
-              Color-code logo rings and message cards by sender source
+              Independent from Gmail labels · 1 category per email
             </span>
           </div>
           <input
@@ -442,119 +675,213 @@ export function ExtensionCustomizer({
         </label>
 
         {config.categoryTheming && (
-          <div className="flex flex-col gap-2.5 pt-1">
-            {SOURCE_ORDER.map((source) => {
-              const meta = SOURCE_CATEGORY_META[source];
-              const activeColor = config.categoryColors[source];
-              return (
-                <div
-                  key={source}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <span className="text-xs font-medium text-slate-700 truncate">
-                    {meta.label}
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {meta.colorChoices.map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        onClick={() => handleCategoryColorChange(source, hex)}
-                        aria-label={`Set ${meta.label} theme color to ${hex}`}
-                        className={`h-4 w-4 rounded-full transition-transform ${
-                          activeColor === hex
-                            ? 'scale-115 ring-2 ring-slate-900 ring-offset-1'
-                            : 'opacity-75 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: hex }}
+          <>
+            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+              <label className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.showLogoRing}
+                  onChange={(e) =>
+                    onUpdateConfig({ showLogoRing: e.target.checked })
+                  }
+                  className="h-3.5 w-3.5 accent-blue-600"
+                />
+                <span className="text-slate-700 font-medium truncate">
+                  Logo ring
+                </span>
+              </label>
+              <label className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.showRowTint}
+                  onChange={(e) =>
+                    onUpdateConfig({ showRowTint: e.target.checked })
+                  }
+                  className="h-3.5 w-3.5 accent-blue-600"
+                />
+                <span className="text-slate-700 font-medium truncate">
+                  Row tint
+                </span>
+              </label>
+              <label className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.showCategoryBadge}
+                  onChange={(e) =>
+                    onUpdateConfig({ showCategoryBadge: e.target.checked })
+                  }
+                  className="h-3.5 w-3.5 accent-blue-600"
+                />
+                <span className="text-slate-700 font-medium truncate">
+                  Badge tag
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-2 pt-1">
+              {ALL_CATEGORIES.map((source) => {
+                const meta = SOURCE_CATEGORY_META[source];
+                const activeColor = config.categoryColors[source];
+                const isCatEnabled = config.enabledCategories.includes(source);
+                return (
+                  <div
+                    key={source}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <label className="flex items-center gap-2 min-w-0 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isCatEnabled}
+                        onChange={() => handleToggleCategoryEnabled(source)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600 shrink-0"
+                        title={`Include ${meta.label} in themed view`}
                       />
-                    ))}
+                      <span
+                        className={`text-xs font-medium truncate ${
+                          isCatEnabled ? 'text-slate-700' : 'text-slate-400 line-through'
+                        }`}
+                      >
+                        {meta.label}
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {meta.colorChoices.map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => handleCategoryColorChange(source, hex)}
+                          aria-label={`Set ${meta.label} theme color to ${hex}`}
+                          className={`h-3.5 w-3.5 rounded-full transition-transform ${
+                            activeColor === hex
+                              ? 'scale-115 ring-2 ring-slate-900 ring-offset-1'
+                              : 'opacity-75 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={activeColor}
+                        onChange={(e) =>
+                          handleCategoryColorChange(source, e.target.value)
+                        }
+                        aria-label={`Custom hex color for ${meta.label}`}
+                        className="h-4 w-4 cursor-pointer rounded border border-slate-300 bg-white p-0"
+                      />
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 
-      {/* Gmail Label Rules */}
+      {/* Existing Gmail Label Rule Editor (Independent from Sender Identity) */}
       <div className="flex flex-col gap-3 px-5 py-4">
         <div>
           <h3 className="text-xs font-semibold text-slate-900">
-            Gmail label rules
+            Gmail existing-label rules
           </h3>
           <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-            Reads already-placed Gmail label chips, open mail headers, and <code className="font-mono text-[10px] text-slate-700">#label/...</code> folders automatically. Keep names matching your Gmail sidebar labels.
+            Recognizes your existing Gmail labels alongside sender logos (even on truncated chips or <code className="font-mono text-[10px] text-slate-700">#label/...</code> views) without altering Gmail labels.
           </p>
         </div>
 
         <div className="flex flex-col divide-y divide-slate-100 rounded-lg border border-slate-200/80 bg-slate-50/50">
-          {config.labelRules.map((lr) => (
-            <div
-              key={lr.id}
-              className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <Tag
-                  className="h-3.5 w-3.5 shrink-0"
-                  style={{ color: lr.color }}
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-slate-900 truncate">
+          {config.labelRules.map((lr) => {
+            const isEnabled = lr.enabled !== false;
+            return (
+              <div
+                key={lr.id}
+                className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
+                  isEnabled ? '' : 'opacity-50'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={isEnabled}
+                    onChange={() =>
+                      handleUpdateLabelRule(lr.id, { enabled: !isEnabled })
+                    }
+                    aria-label={`Enable ${lr.labelName} rule`}
+                    className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600 shrink-0 cursor-pointer"
+                  />
+                  <Tag
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: lr.color }}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 truncate">
                       {lr.labelName}
-                    </span>
-                    <span className="text-slate-300" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="text-[11px] text-slate-500 truncate">
-                      {SOURCE_CATEGORY_META[lr.targetSource].label}
-                    </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">
+                      {lr.description}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <input
-                  type="color"
-                  value={lr.color}
-                  onChange={(e) => handleUpdateLabelColor(lr.id, e.target.value)}
-                  aria-label={`Theme color for ${lr.labelName}`}
-                  className="h-5 w-5 cursor-pointer rounded border border-slate-300 bg-white p-0"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemoveLabelRule(lr.id)}
-                  title={`Remove ${lr.labelName} rule`}
-                  className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
-                  aria-label={`Remove ${lr.labelName}`}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateLabelRule(lr.id, {
+                        showBadge: lr.showBadge === false,
+                      })
+                    }
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-medium border ${
+                      lr.showBadge !== false
+                        ? 'border-slate-300 bg-white text-slate-700'
+                        : 'border-transparent bg-slate-200/60 text-slate-400'
+                    }`}
+                    title="Toggle inline label badge"
+                  >
+                    Badge
+                  </button>
+                  <input
+                    type="color"
+                    value={lr.color}
+                    onChange={(e) =>
+                      handleUpdateLabelRule(lr.id, { color: e.target.value })
+                    }
+                    aria-label={`Theme color for ${lr.labelName}`}
+                    className="h-5 w-5 cursor-pointer rounded border border-slate-300 bg-white p-0"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveLabelRule(lr.id)}
+                    title={`Remove ${lr.labelName} rule`}
+                    className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
+                    aria-label={`Remove ${lr.labelName}`}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <form onSubmit={handleAddLabelRule} className="grid grid-cols-12 gap-1.5">
           <input
             type="text"
-            placeholder="Gmail label name"
+            placeholder="Existing Gmail label name"
             value={newLabelName}
             onChange={(e) => setNewLabelName(e.target.value)}
-            className="col-span-5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+            className="col-span-6 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
           />
           <select
             value={newLabelTarget}
             onChange={(e) => setNewLabelTarget(e.target.value as EmailSourceType)}
-            aria-label="Label target source"
-            className="col-span-4 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+            aria-label="Fallback category when unclassified"
+            className="col-span-3 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1.5 text-[11px] font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
           >
-            <option value="exams">Exams & Govt</option>
-            <option value="transactional">Transactional</option>
-            <option value="social">Social & Learning</option>
-            <option value="promotional">Promotional</option>
-            <option value="personal">Personal</option>
+            {ALL_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {SOURCE_CATEGORY_META[cat].shortLabel}
+              </option>
+            ))}
           </select>
           <input
             type="color"
@@ -572,8 +899,8 @@ export function ExtensionCustomizer({
         </form>
       </div>
 
-      {/* Behavior Toggles */}
-      <div className="flex flex-col gap-3 px-5 py-4">
+      {/* Visual Details Toggles */}
+      <div className="flex flex-col gap-2.5 px-5 py-4">
         <span className="text-xs font-medium text-slate-700">
           Visual details
         </span>
@@ -593,9 +920,7 @@ export function ExtensionCustomizer({
         </label>
 
         <label className="flex items-center justify-between gap-3 cursor-pointer">
-          <span className="text-xs text-slate-700">
-            Subtle hairline border
-          </span>
+          <span className="text-xs text-slate-700">Subtle hairline border</span>
           <input
             type="checkbox"
             checked={config.showSubtleBorder}
@@ -619,7 +944,7 @@ export function ExtensionCustomizer({
         </label>
       </div>
 
-      {/* Custom Rule Builder */}
+      {/* Full Custom Rule Builder */}
       <div className="flex flex-col gap-3.5 px-5 py-4">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -627,25 +952,62 @@ export function ExtensionCustomizer({
               Custom rule builder
             </h3>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Fetch official Clearbit & favicon icons or set custom category themes.
+              User rules outrank built-in presets. Match by exact email or domain.
             </p>
           </div>
-          {editingRuleId && (
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={resetRuleForm}
-              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              onClick={() => setShowRuleTester((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                showRuleTester
+                  ? 'bg-blue-50 text-blue-700'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
             >
-              <X className="h-3 w-3" />
-              Cancel
+              <FlaskConical className="h-3 w-3" />
+              Test
             </button>
-          )}
+            {editingRuleId && (
+              <button
+                type="button"
+                onClick={resetRuleForm}
+                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-3 w-3" />
+                Cancel
+              </button>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleSaveRule} className="flex flex-col gap-3">
-          {/* Domain & Brand Label */}
+          {/* Exact Sender Email (Optional) & Domain */}
           <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-7">
+            <div className="col-span-6">
+              <label
+                htmlFor="rule-email-input"
+                className="block text-[11px] font-medium text-slate-600 mb-1"
+              >
+                Sender email (optional)
+              </label>
+              <input
+                id="rule-email-input"
+                type="text"
+                placeholder="crpd@sbi.co.in"
+                value={ruleSenderEmail}
+                onChange={(e) => {
+                  setRuleSenderEmail(e.target.value);
+                  if (!ruleDomain && e.target.value.includes('@')) {
+                    setRuleDomain(normalizeDomainInput(e.target.value));
+                  }
+                  if (domainError) setDomainError('');
+                }}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="col-span-6">
               <label
                 htmlFor="rule-domain-input"
                 className="block text-[11px] font-medium text-slate-600 mb-1"
@@ -657,7 +1019,7 @@ export function ExtensionCustomizer({
                   id="rule-domain-input"
                   type="text"
                   list="rule-domain-suggestions"
-                  placeholder="stripe.com"
+                  placeholder="sbi.co.in"
                   value={ruleDomain}
                   onChange={(e) => {
                     setRuleDomain(e.target.value);
@@ -669,9 +1031,9 @@ export function ExtensionCustomizer({
                   type="button"
                   onClick={handleManualFetchLogos}
                   disabled={isFetchingLogos}
-                  title="Fetch official Clearbit and domain favicons"
+                  title="Probe domain favicon providers"
                   className="inline-flex h-[30px] shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-2 text-slate-600 hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 transition-colors"
-                  aria-label="Fetch official brand logos"
+                  aria-label="Fetch domain favicons"
                 >
                   {isFetchingLogos ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
@@ -683,61 +1045,96 @@ export function ExtensionCustomizer({
               <datalist id="rule-domain-suggestions">
                 <option value="ibps.in" />
                 <option value="sbi.co.in" />
-                <option value="ssc.gov.in" />
-                <option value="isro.gov.in" />
-                <option value="barc.gov.in" />
-                <option value="nptel.ac.in" />
                 <option value="federalbank.co.in" />
                 <option value="bankofbaroda.in" />
-                <option value="sebi.gov.in" />
+                <option value="ssc.gov.in" />
+                <option value="dsssb.delhi.gov.in" />
+                <option value="rssb.rajasthan.gov.in" />
+                <option value="rrbcdg.gov.in" />
+                <option value="isro.gov.in" />
+                <option value="barc.gov.in" />
                 <option value="aai.aero" />
                 <option value="coalindia.in" />
                 <option value="iocl.com" />
-                <option value="stripe.com" />
-                <option value="github.com" />
-                <option value="vercel.com" />
+                <option value="mha.gov.in" />
+                <option value="sebi.gov.in" />
+                <option value="gate.iisc.ac.in" />
+                <option value="nptel.ac.in" />
               </datalist>
             </div>
+          </div>
 
-            <div className="col-span-5">
+          {/* Organization Name & Priority & Enable */}
+          <div className="grid grid-cols-12 gap-2">
+            <div className="col-span-7">
               <label
                 htmlFor="rule-label-input"
                 className="block text-[11px] font-medium text-slate-600 mb-1"
               >
-                Display label
+                Organization name
               </label>
               <input
                 id="rule-label-input"
                 type="text"
-                placeholder="Stripe"
+                placeholder="SBI Recruitment"
                 value={ruleLabel}
                 onChange={(e) => setRuleLabel(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
             </div>
+
+            <div className="col-span-3">
+              <label
+                htmlFor="rule-priority-input"
+                className="block text-[11px] font-medium text-slate-600 mb-1"
+              >
+                Priority
+              </label>
+              <input
+                id="rule-priority-input"
+                type="number"
+                min={1}
+                max={100}
+                value={rulePriority}
+                onChange={(e) => setRulePriority(Number(e.target.value) || 50)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs tabular-nums text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="col-span-2 flex flex-col justify-end pb-1">
+              <label className="flex items-center justify-center gap-1 text-[11px] font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ruleEnabled}
+                  onChange={(e) => setRuleEnabled(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-blue-600"
+                />
+                On
+              </label>
+            </div>
           </div>
 
-          {/* Automated Official Logo Lookup Results */}
+          {/* Cached Favicon Lookup Results */}
           {(isFetchingLogos || fetchedDomain) && (
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-[11px] font-medium text-slate-700">
                   {isFetchingLogos
-                    ? `Probing Clearbit & favicons for ${cleanedDraftDomain}...`
+                    ? `Probing favicons for ${cleanedDraftDomain}...`
                     : loadedCandidates.length > 0
-                    ? `Official icons found for ${fetchedDomain}`
-                    : `No public icon resolved for ${fetchedDomain}`}
+                    ? `Verified favicons for ${fetchedDomain}`
+                    : `No public favicon found for ${fetchedDomain}`}
                 </span>
                 {!isFetchingLogos && loadedCandidates.length > 0 && (
                   <span className="text-[11px] text-slate-400 tabular-nums">
-                    {loadedCandidates.length} sources
+                    {loadedCandidates.length} cached
                   </span>
                 )}
               </div>
 
               {isFetchingLogos ? (
-                <div className="grid grid-cols-3 gap-2">
-                  {[0, 1, 2].map((i) => (
+                <div className="grid grid-cols-2 gap-2">
+                  {[0, 1].map((i) => (
                     <div
                       key={i}
                       className="h-12 rounded-md border border-slate-200/80 bg-white animate-pulse"
@@ -745,7 +1142,7 @@ export function ExtensionCustomizer({
                   ))}
                 </div>
               ) : loadedCandidates.length > 0 ? (
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {loadedCandidates.map((cand) => {
                     const isSelected =
                       ruleLogoMode === 'url' && ruleImageUrl === cand.url;
@@ -758,53 +1155,54 @@ export function ExtensionCustomizer({
                           setRuleImageUrl(cand.url);
                           setDomainError('');
                         }}
-                        className={`relative flex flex-col items-center gap-1 rounded-md border bg-white px-2 py-2 text-center transition-colors ${
+                        className={`relative flex items-center gap-2 rounded-md border bg-white px-2.5 py-2 text-left transition-colors ${
                           isSelected
                             ? 'border-blue-600 ring-1 ring-blue-600'
                             : 'border-slate-200 hover:border-slate-300'
                         }`}
                       >
-                        {isSelected && (
-                          <span className="absolute top-1 right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-blue-600 text-white">
-                            <Check className="h-2.5 w-2.5 stroke-[3]" />
-                          </span>
-                        )}
                         <img
                           src={cand.url}
                           alt={`${fetchedDomain} ${cand.providerName}`}
                           referrerPolicy="no-referrer"
-                          className="h-6 w-6 rounded object-contain bg-white"
+                          className="h-5 w-5 rounded object-contain bg-white shrink-0"
                         />
-                        <span className="text-[10px] font-medium text-slate-700 truncate w-full">
-                          {cand.providerName.replace(' Logo', '').replace(' Icon', '')}
-                        </span>
-                        <span className="font-mono text-[9px] text-slate-400 tabular-nums">
-                          {cand.width}×{cand.height}
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] font-medium text-slate-700 truncate">
+                            {cand.providerName}
+                          </div>
+                          <div className="font-mono text-[9px] text-slate-400 tabular-nums">
+                            {cand.width}×{cand.height}
+                          </div>
+                        </div>
+                        {isSelected && (
+                          <Check className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                        )}
                       </button>
                     );
                   })}
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-500">
-                  Use a Monogram, Icon Glyph, or paste a direct image URL below.
+                  Fallback safely uses your chosen Monogram, Icon, Preset, or Uploaded logo.
                 </p>
               )}
             </div>
           )}
 
-          {/* Logo Assignment Mode */}
+          {/* Logo Source Selector (5 Modes) */}
           <div>
             <span className="block text-[11px] font-medium text-slate-600 mb-1.5">
-              Logo assignment
+              Logo source
             </span>
-            <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1">
+            <div className="grid grid-cols-5 gap-1 rounded-lg bg-slate-100 p-1">
               {(
                 [
                   { value: 'preset', label: 'Preset' },
-                  { value: 'monogram', label: 'Monogram' },
+                  { value: 'monogram', label: 'Mono' },
                   { value: 'icon', label: 'Icon' },
                   { value: 'url', label: 'URL' },
+                  { value: 'upload', label: 'Upload' },
                 ] as { value: CustomRuleLogoMode; label: string }[]
               ).map((mode) => (
                 <button
@@ -821,7 +1219,7 @@ export function ExtensionCustomizer({
                       setRuleImageUrl(loadedCandidates[0].url);
                     }
                   }}
-                  className={`whitespace-nowrap rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-md px-1 py-1 text-[11px] font-medium transition-colors ${
                     ruleLogoMode === mode.value
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -833,7 +1231,26 @@ export function ExtensionCustomizer({
             </div>
           </div>
 
-          {/* Mode-specific Logo Controls */}
+          {ruleLogoMode === 'monogram' && (
+            <div>
+              <label
+                htmlFor="rule-monogram-input"
+                className="block text-[11px] font-medium text-slate-600 mb-1"
+              >
+                Monogram characters (optional, max 3)
+              </label>
+              <input
+                id="rule-monogram-input"
+                type="text"
+                maxLength={3}
+                placeholder="SBI"
+                value={ruleMonogramText}
+                onChange={(e) => setRuleMonogramText(e.target.value.toUpperCase())}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs uppercase text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+              />
+            </div>
+          )}
+
           {ruleLogoMode === 'icon' && (
             <div className="grid grid-cols-4 gap-1.5">
               {ICON_KEYS.map((key) => {
@@ -874,76 +1291,120 @@ export function ExtensionCustomizer({
           )}
 
           {ruleLogoMode === 'url' && (
-            <div className="flex items-center gap-1.5">
+            <div>
               <input
                 type="url"
-                placeholder="https://logo.clearbit.com/stripe.com"
+                placeholder="https://www.google.com/s2/favicons?domain=stripe.com&sz=128"
                 value={ruleImageUrl}
                 onChange={(e) => setRuleImageUrl(e.target.value)}
-                className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
             </div>
           )}
 
-          {ruleLogoMode !== 'url' && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-slate-600">
-                Badge fill color
-              </span>
-              <div className="flex items-center gap-1.5">
-                {PRESET_COLORS.map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    onClick={() => setRuleColor(hex)}
-                    aria-label={`Select color ${hex}`}
-                    className={`h-4 w-4 rounded-full transition-transform ${
-                      ruleColor === hex
-                        ? 'scale-115 ring-2 ring-slate-900 ring-offset-1'
-                        : 'hover:scale-105'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                ))}
-                <label
-                  className="relative ml-1 flex h-5 w-5 cursor-pointer items-center justify-center overflow-hidden rounded border border-slate-300"
-                  title="Custom hex color"
-                >
-                  <input
-                    type="color"
-                    value={ruleColor}
-                    onChange={(e) => setRuleColor(e.target.value)}
-                    aria-label="Custom badge color"
-                    className="h-7 w-7 cursor-pointer border-0 p-0"
-                  />
-                </label>
+          {ruleLogoMode === 'upload' && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-700">
+                  {ruleUploadedDataUrl
+                    ? 'Custom logo uploaded (aspect ratio preserved)'
+                    : 'Upload PNG, JPG, WebP, or SVG'}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  Stored locally in extension storage (no external upload)
+                </div>
               </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 shrink-0">
+                <Upload className="h-3 w-3" />
+                Choose
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </label>
             </div>
           )}
 
-          {/* Category Theme Assignment */}
-          <div>
-            <label
-              htmlFor="rule-category-select"
-              className="block text-[11px] font-medium text-slate-600 mb-1"
-            >
-              Category theme
-            </label>
-            <select
-              id="rule-category-select"
-              value={ruleSourceType}
-              onChange={(e) =>
-                setRuleSourceType(e.target.value as EmailSourceType | 'auto')
-              }
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
-            >
-              <option value="auto">Auto-detect from sender & subject</option>
-              <option value="exams">Exams & Govt</option>
-              <option value="transactional">Transactional</option>
-              <option value="social">Social & Learning</option>
-              <option value="promotional">Promotional</option>
-              <option value="personal">Personal</option>
-            </select>
+          {/* Badge Color */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-slate-600">
+              Badge color
+            </span>
+            <div className="flex items-center gap-1.5">
+              {PRESET_COLORS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setRuleColor(hex)}
+                  aria-label={`Select color ${hex}`}
+                  className={`h-4 w-4 rounded-full transition-transform ${
+                    ruleColor === hex
+                      ? 'scale-115 ring-2 ring-slate-900 ring-offset-1'
+                      : 'hover:scale-105'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+              <input
+                type="color"
+                value={ruleColor}
+                onChange={(e) => setRuleColor(e.target.value)}
+                aria-label="Custom badge color"
+                className="h-5 w-5 cursor-pointer rounded border border-slate-300 bg-white p-0"
+              />
+            </div>
+          </div>
+
+          {/* Category & Associated Gmail Label */}
+          <div className="grid grid-cols-12 gap-2">
+            <div className="col-span-6">
+              <label
+                htmlFor="rule-category-select"
+                className="block text-[11px] font-medium text-slate-600 mb-1"
+              >
+                Category
+              </label>
+              <select
+                id="rule-category-select"
+                value={ruleSourceType}
+                onChange={(e) =>
+                  setRuleSourceType(e.target.value as EmailSourceType | 'auto')
+                }
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+              >
+                <option value="auto">Auto-detect</option>
+                {ALL_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {SOURCE_CATEGORY_META[cat].shortLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-span-6">
+              <label
+                htmlFor="rule-gmail-label-select"
+                className="block text-[11px] font-medium text-slate-600 mb-1"
+              >
+                Gmail label link (opt.)
+              </label>
+              <input
+                id="rule-gmail-label-select"
+                type="text"
+                list="existing-label-suggestions"
+                placeholder="Exam Registrations"
+                value={ruleGmailLabel}
+                onChange={(e) => setRuleGmailLabel(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+              />
+              <datalist id="existing-label-suggestions">
+                {config.labelRules.map((lr) => (
+                  <option key={lr.id} value={lr.labelName} />
+                ))}
+              </datalist>
+            </div>
           </div>
 
           {/* Live Rule Preview Strip */}
@@ -961,7 +1422,10 @@ export function ExtensionCustomizer({
             <div className="flex items-center gap-2.5 min-w-0">
               <SenderLogo
                 senderName={draftRulePreview.label}
-                senderEmail={`hello@${draftRulePreview.domain}`}
+                senderEmail={
+                  draftRulePreview.senderEmail ||
+                  `hello@${draftRulePreview.domain}`
+                }
                 config={{ ...config, enabled: true, showExtensionLogos: true }}
                 sourceType={draftResolvedSource}
                 ruleOverride={draftRulePreview}
@@ -980,11 +1444,12 @@ export function ExtensionCustomizer({
                         : '#475569',
                     }}
                   >
-                    {SOURCE_CATEGORY_META[draftResolvedSource].label}
+                    {SOURCE_CATEGORY_META[draftResolvedSource].shortLabel}
                   </span>
                 </div>
-                <div className="font-mono text-[11px] text-slate-500 truncate">
-                  {draftRulePreview.domain}
+                <div className="font-mono text-[10.5px] text-slate-500 truncate">
+                  {draftRulePreview.senderEmail || draftRulePreview.domain} · P
+                  {rulePriority}
                 </div>
               </div>
             </div>
@@ -1005,11 +1470,90 @@ export function ExtensionCustomizer({
           )}
         </form>
 
+        {/* Interactive Rule Precedence & Label Tester */}
+        {showRuleTester && (
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 flex flex-col gap-2.5">
+            <div className="text-[11px] font-semibold text-slate-800">
+              Rule &amp; label precedence tester
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              <input
+                type="email"
+                placeholder="crpd@sbi.co.in"
+                value={testEmail}
+                onChange={(e) => setTestEmail(e.target.value)}
+                className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+              <input
+                type="text"
+                placeholder="Subject line"
+                value={testSubject}
+                onChange={(e) => setTestSubject(e.target.value)}
+                className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+              <input
+                type="text"
+                placeholder="Gmail labels (comma separated)"
+                value={testLabelInput}
+                onChange={(e) => setTestLabelInput(e.target.value)}
+                className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white p-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <SenderLogo
+                  senderName={testResolution.organizationName}
+                  senderEmail={testResolution.senderEmail}
+                  subject={testSubject}
+                  labels={testResolution.allLabels}
+                  config={{ ...config, enabled: true, showExtensionLogos: true }}
+                />
+                <div className="min-w-0 text-[11px]">
+                  <div className="font-semibold text-slate-900 truncate">
+                    {testResolution.organizationName} ·{' '}
+                    <span
+                      style={{
+                        color: config.categoryColors[testResolution.category],
+                      }}
+                    >
+                      {SOURCE_CATEGORY_META[testResolution.category].shortLabel}
+                    </span>
+                  </div>
+                  <div className="text-slate-500 truncate">
+                    Identity: {testResolution.matchReason} · Labels:{' '}
+                    {testResolution.allLabels.length > 0
+                      ? testResolution.allLabels.join(', ')
+                      : 'None'}
+                  </div>
+                </div>
+              </div>
+
+              {onTestDomainRule && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTestDomainRule(
+                      testResolution.organizationName,
+                      testResolution.senderEmail,
+                      testResolution.category,
+                      testResolution.allLabels
+                    )
+                  }
+                  className="shrink-0 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+                >
+                  Send to Inbox
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Active Preset & Custom Rules List */}
         <div className="mt-1 border-t border-slate-100 pt-3">
           <div className="flex items-center justify-between gap-2 pb-2">
             <span className="text-[11px] font-semibold text-slate-700 tabular-nums">
-              Active rules ({config.customRules.length})
+              Active rules ({config.customRules.filter((r) => r.enabled !== false).length}/{config.customRules.length})
             </span>
             {hasMissingPresets && (
               <button
@@ -1025,98 +1569,216 @@ export function ExtensionCustomizer({
           {config.customRules.length > 0 && (
             <div className="max-h-[320px] overflow-y-auto divide-y divide-slate-100 pr-1">
               {config.customRules.map((rule) => {
+                const isRuleOn = rule.enabled !== false;
                 const cat =
                   rule.sourceType ??
-                  classifyEmailSource(`hello@${rule.domain}`, '', []);
+                  classifyEmailSource(
+                    rule.senderEmail || `hello@${rule.domain}`,
+                    '',
+                    []
+                  );
                 const catColor = config.categoryColors[cat];
 
-              return (
-                <div
-                  key={rule.id}
-                  className="flex items-center justify-between gap-2 py-2.5 text-xs"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <SenderLogo
-                      senderName={rule.label}
-                      senderEmail={`hello@${rule.domain}`}
-                      config={{
-                        ...config,
-                        enabled: true,
-                        showExtensionLogos: true,
-                      }}
-                      sizeOverride={22}
-                      ruleOverride={rule}
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-medium text-slate-900 truncate">
-                          {rule.domain}
-                        </span>
-                        <span className="text-slate-300" aria-hidden="true">
-                          ·
-                        </span>
-                        <span
-                          className="text-[11px] font-medium shrink-0"
-                          style={{
-                            color: config.categoryTheming
-                              ? catColor
-                              : '#64748B',
-                          }}
-                        >
-                          {rule.sourceType
-                            ? SOURCE_CATEGORY_META[rule.sourceType].label
-                            : 'Auto'}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {rule.label}
+                return (
+                  <div
+                    key={rule.id}
+                    className={`flex items-center justify-between gap-2 py-2.5 text-xs ${
+                      isRuleOn ? '' : 'opacity-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={isRuleOn}
+                        onChange={() => handleToggleRuleEnabled(rule.id)}
+                        aria-label={`Toggle ${rule.label} rule`}
+                        className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600 shrink-0 cursor-pointer"
+                      />
+                      <SenderLogo
+                        senderName={rule.label}
+                        senderEmail={rule.senderEmail || `hello@${rule.domain}`}
+                        config={{
+                          ...config,
+                          enabled: true,
+                          showExtensionLogos: true,
+                        }}
+                        sizeOverride={22}
+                        ruleOverride={rule}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-medium text-slate-900 truncate">
+                            {rule.senderEmail || rule.domain}
+                          </span>
+                          <span className="text-slate-300" aria-hidden="true">
+                            ·
+                          </span>
+                          <span
+                            className="text-[11px] font-medium shrink-0"
+                            style={{
+                              color: config.categoryTheming
+                                ? catColor
+                                : '#64748B',
+                            }}
+                          >
+                            {SOURCE_CATEGORY_META[cat].shortLabel}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {rule.label}
+                          {rule.isPreset ? ' · Preset' : ` · P${rule.priority ?? 50}`}
+                          {rule.gmailLabel ? ` · ${rule.gmailLabel}` : ''}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    {onTestDomainRule && (
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {onTestDomainRule && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onTestDomainRule(
+                              rule.label,
+                              rule.senderEmail || `hello@${rule.domain}`,
+                              rule.sourceType,
+                              rule.gmailLabel ? [rule.gmailLabel] : []
+                            )
+                          }
+                          title={`Send test email from ${rule.domain} to inbox`}
+                          className="rounded p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                          aria-label={`Test ${rule.domain} in inbox`}
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() =>
-                          onTestDomainRule(
-                            rule.label,
-                            `hello@${rule.domain}`,
-                            rule.sourceType
-                          )
-                        }
-                        title={`Send test email from ${rule.domain} to inbox`}
-                        className="rounded p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition-colors"
-                        aria-label={`Test ${rule.domain} in inbox`}
+                        onClick={() => handleEditRule(rule)}
+                        title={`Edit ${rule.domain}`}
+                        className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                        aria-label={`Edit ${rule.domain}`}
                       >
-                        <Send className="h-3.5 w-3.5" />
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleEditRule(rule)}
-                      title={`Edit ${rule.domain}`}
-                      className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-                      aria-label={`Edit ${rule.domain}`}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRule(rule.id)}
-                      title={`Remove ${rule.domain}`}
-                      className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
-                      aria-label={`Remove ${rule.domain}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRule(rule.id)}
+                        title={`Remove ${rule.domain}`}
+                        className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
+                        aria-label={`Remove ${rule.domain}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
             </div>
           )}
         </div>
+      </div>
+
+      {/* JSON Backup & Restore for Rules & Label Settings */}
+      <div className="flex flex-col gap-3 px-5 py-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+              <FileJson className="h-3.5 w-3.5 text-blue-600" />
+              Rules &amp; Labels Backup (JSON)
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+              Export or restore your custom rules, Gmail label settings, and category palette ({exportableRuleCount} rule{exportableRuleCount === 1 ? '' : 's'} · {config.labelRules.length} labels ready).
+            </p>
+          </div>
+        </div>
+
+        <label className="flex items-center justify-between gap-2 text-[11px] text-slate-600 cursor-pointer">
+          <span>Include built-in 17 Indian presets in export</span>
+          <input
+            type="checkbox"
+            checked={includePresetsInBackup}
+            onChange={(e) => setIncludePresetsInBackup(e.target.checked)}
+            className="h-3.5 w-3.5 rounded border-slate-300 accent-blue-600 cursor-pointer"
+          />
+        </label>
+
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="text-slate-600">On import</span>
+          <div className="grid grid-cols-2 gap-1 rounded-md bg-slate-100 p-0.5">
+            <button
+              type="button"
+              onClick={() => setBackupImportMode('merge')}
+              className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                backupImportMode === 'merge'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Merge
+            </button>
+            <button
+              type="button"
+              onClick={() => setBackupImportMode('replace-user')}
+              className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                backupImportMode === 'replace-user'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Replace User
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export JSON
+          </button>
+
+          <button
+            type="button"
+            onClick={() => backupFileInputRef.current?.click()}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Import JSON
+          </button>
+
+          <input
+            ref={backupFileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportBackupFile}
+            className="hidden"
+            aria-label="Import Pehchaan rules and labels JSON backup"
+          />
+        </div>
+
+        {backupFeedback && (
+          <div
+            role="status"
+            className={`flex items-start justify-between gap-2 rounded-lg border px-2.5 py-2 text-[11px] ${
+              backupFeedback.type === 'success'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-red-200 bg-red-50 text-red-700'
+            }`}
+          >
+            <span>{backupFeedback.message}</span>
+            <button
+              type="button"
+              onClick={() => setBackupFeedback(null)}
+              aria-label="Dismiss backup notification"
+              className="shrink-0 opacity-70 hover:opacity-100"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );

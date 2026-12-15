@@ -2,9 +2,12 @@ import {
   BrandDefinition,
   CategoryColorMap,
   CustomDomainRule,
+  CustomRuleIconKey,
   EmailSourceType,
+  ExtensionConfig,
   GmailLabelRule,
   MockEmail,
+  RuleMatchResolution,
 } from '../types/extension';
 
 export const PERSONAL_WEBMAIL_DOMAINS = new Set([
@@ -14,43 +17,69 @@ export const PERSONAL_WEBMAIL_DOMAINS = new Set([
   'hotmail.com',
   'live.com',
   'yahoo.com',
+  'yahoo.co.in',
   'icloud.com',
   'me.com',
   'proton.me',
   'protonmail.com',
   'aol.com',
   'fastmail.com',
+  'zohomail.in',
+  'rediffmail.com',
 ]);
+
+export const ALL_CATEGORIES: EmailSourceType[] = [
+  'exams',
+  'banking',
+  'learning',
+  'website',
+  'transactional',
+  'social',
+  'promotional',
+  'personal',
+];
 
 export const DEFAULT_CATEGORY_COLORS: CategoryColorMap = {
   exams: '#B91C1C',
+  banking: '#0369A1',
+  learning: '#7C3AED',
+  website: '#1D4ED8',
   transactional: '#0D9488',
   social: '#4F46E5',
   promotional: '#D97706',
-  personal: '#0284C7',
+  personal: '#475569',
 };
 
 export const DEFAULT_LABEL_RULES: GmailLabelRule[] = [
   {
-    id: 'lbl-exam-reg',
-    labelName: 'Exam Registrations',
-    description: 'Applied exams, admit cards, and PSU/bank portals',
-    color: '#B91C1C',
-    targetSource: 'exams',
+    id: 'lbl-aayush-mehnat',
+    labelName: 'Aayush ki Mehnat',
+    description: 'Website-related emails, deployments, and domain alerts',
+    color: '#1D4ED8',
+    applyTint: true,
+    showBadge: true,
+    targetSource: 'website',
+    enabled: true,
   },
   {
     id: 'lbl-nptel',
     labelName: 'Nptel',
-    description: 'NPTEL & SWAYAM courses, assignments, and exams',
+    description: 'NPTEL & SWAYAM courses, assignments, and exam updates',
     color: '#7C3AED',
-    targetSource: 'social',
+    applyTint: true,
+    showBadge: true,
+    targetSource: 'learning',
+    enabled: true,
   },
   {
-    id: 'lbl-aayush-mehnat',
-    labelName: 'Aayush ki Mehnat',
-    description: 'Website deployments, domain, and portfolio mails',
-    color: '#1D4ED8',
-    targetSource: 'transactional',
+    id: 'lbl-exam-reg',
+    labelName: 'Exam Registrations',
+    description: 'Applied examinations, admit cards, and hall tickets',
+    color: '#B91C1C',
+    applyTint: true,
+    showBadge: true,
+    targetSource: 'exams',
+    enabled: true,
   },
 ];
 
@@ -58,34 +87,58 @@ export const SOURCE_CATEGORY_META: Record<
   EmailSourceType,
   {
     label: string;
+    shortLabel: string;
     description: string;
     colorChoices: string[];
   }
 > = {
   exams: {
-    label: 'Exams & Govt',
-    description: 'IBPS, SSC, GATE, ISRO, BARC, PSUs & registrations',
+    label: 'Exams & Government',
+    shortLabel: 'Exams & Govt',
+    description: 'IBPS, SSC, GATE, ISRO, BARC, RRB & PSU portals',
     colorChoices: ['#B91C1C', '#9A3412', '#BE123C', '#1E3A8A'],
+  },
+  banking: {
+    label: 'Banking',
+    shortLabel: 'Banking',
+    description: 'SBI, Federal Bank, Bank of Baroda & statements',
+    colorChoices: ['#0369A1', '#0095D9', '#004C8F', '#EA580C'],
+  },
+  learning: {
+    label: 'Learning & Education',
+    shortLabel: 'Learning',
+    description: 'NPTEL, SWAYAM, coursework & academic notices',
+    colorChoices: ['#7C3AED', '#6D28D9', '#991B1B', '#2563EB'],
+  },
+  website: {
+    label: 'Website & Projects',
+    shortLabel: 'Website',
+    description: 'Deployments, portfolio domains & hosting builds',
+    colorChoices: ['#1D4ED8', '#0F172A', '#0284C7', '#059669'],
   },
   transactional: {
     label: 'Transactional',
-    description: 'Banks, payouts, deployments, orders, and receipts',
+    shortLabel: 'Transactional',
+    description: 'Receipts, payouts, billing, security & 2FA',
     colorChoices: ['#0D9488', '#059669', '#0F766E', '#0891B2'],
   },
   social: {
-    label: 'Social & Learning',
-    description: 'NPTEL, GitHub, Figma, chats, and updates',
-    colorChoices: ['#4F46E5', '#7C3AED', '#2563EB', '#9333EA'],
+    label: 'Social & Development',
+    shortLabel: 'Social & Dev',
+    description: 'GitHub, Figma, Linear, Slack & developer threads',
+    colorChoices: ['#4F46E5', '#4338CA', '#2563EB', '#5865F2'],
   },
   promotional: {
     label: 'Promotional',
-    description: 'Digests, newsletters, offers, and announcements',
+    shortLabel: 'Promotional',
+    description: 'Digests, newsletters, offers & announcements',
     colorChoices: ['#D97706', '#EA580C', '#E11D48', '#CA8A04'],
   },
   personal: {
     label: 'Personal',
+    shortLabel: 'Personal',
     description: 'Direct messages from individuals',
-    colorChoices: ['#0284C7', '#334155', '#2563EB', '#475569'],
+    colorChoices: ['#475569', '#334155', '#0284C7', '#1E293B'],
   },
 };
 
@@ -101,18 +154,49 @@ export const MONOGRAM_PALETTE = [
 ];
 
 export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
-  // --- Indian Banking, Exams, Gov Agencies, PSUs & NPTEL ---
+  // --- 17 Verified Indian Exam Portals, Banks, PSUs & Education ---
   'ibps.in': {
     domain: 'ibps.in',
     domains: ['ibps.in', 'ibpsonline.ibps.in'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?ibps\\.in$'],
     name: 'IBPS',
     bgColor: '#FFFFFF',
     fgColor: '#1E3A8A',
     badgeAccentColor: '#F97316',
     verified: true,
     defaultSource: 'exams',
-    badgeText: 'IBPS',
-    keywords: ['ibps', 'crp po', 'crp clerk', 'ibps rrb'],
+    officialPortal: 'https://www.ibps.in',
+    attribution: 'IBPS Torch & Shield Mark · ibps.in',
+    verificationStatus: 'verified-emblem',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      { tag: 'circle', attrs: { cx: 12, cy: 12, r: 9.8, fill: '#1E3A8A' } },
+      {
+        tag: 'circle',
+        attrs: {
+          cx: 12,
+          cy: 12,
+          r: 8.2,
+          fill: 'none',
+          stroke: '#F97316',
+          strokeWidth: 1.3,
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M12 5.2C13.6 7 14.3 8.4 13.7 10.2C13.3 11.2 12.5 11.7 12 12C11.5 11.7 10.7 11.2 10.3 10.2C9.7 8.4 10.4 7 12 5.2Z',
+          fill: '#FB923C',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M7 13.2C8.8 12.6 10.6 12.8 12 13.7C13.4 12.8 15.2 12.6 17 13.2V17.4C15.2 16.8 13.4 17 12 18C10.6 17 8.8 16.8 7 17.4V13.2Z',
+          fill: '#FFFFFF',
+        },
+      },
+    ],
   },
   'sbi.co.in': {
     domain: 'sbi.co.in',
@@ -123,11 +207,15 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
       'onlinesbi.com',
       'bank.sbi',
     ],
+    domainPatterns: ['^([a-z0-9-]+\\.)?sbi\\.(co\\.in|bank\\.in)$'],
     name: 'SBI',
     bgColor: '#FFFFFF',
     fgColor: '#0095D9',
     verified: true,
-    defaultSource: 'transactional',
+    defaultSource: 'banking',
+    officialPortal: 'https://sbi.co.in',
+    attribution: 'State Bank of India Official Keyhole · bank.sbi',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       { tag: 'circle', attrs: { cx: 12, cy: 12, r: 9.8, fill: '#0095D9' } },
@@ -137,16 +225,19 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         attrs: { x: 10.75, y: 13.4, width: 2.5, height: 8.6, fill: '#FFFFFF' },
       },
     ],
-    keywords: ['sbi', 'state bank of india', 'onlinesbi', 'sbi po', 'sbi clerk'],
   },
   'federalbank.co.in': {
     domain: 'federalbank.co.in',
     domains: ['federalbank.co.in', 'federal.bank.in', 'federalbank.in'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?federal(bank)?\\.(co\\.in|bank\\.in|in)$'],
     name: 'Federal Bank',
     bgColor: '#004C8F',
     fgColor: '#FFB81C',
     verified: true,
-    defaultSource: 'transactional',
+    defaultSource: 'banking',
+    officialPortal: 'https://www.federalbank.co.in',
+    attribution: 'Federal Bank Twin-Wave Mark · federalbank.co.in',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -170,7 +261,6 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         },
       },
     ],
-    keywords: ['federal bank', 'federalbank', 'fedmobile'],
   },
   'bankofbaroda.in': {
     domain: 'bankofbaroda.in',
@@ -180,11 +270,15 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
       'bankofbaroda.co.in',
       'bobibanking.com',
     ],
+    domainPatterns: ['^([a-z0-9-]+\\.)?bankofbaroda\\.(in|co\\.in|bank\\.in)$'],
     name: 'Bank of Baroda',
     bgColor: '#F26522',
     fgColor: '#FFFFFF',
     verified: true,
-    defaultSource: 'transactional',
+    defaultSource: 'banking',
+    officialPortal: 'https://www.bankofbaroda.in',
+    attribution: 'Bank of Baroda Rising Sun Mark · bankofbaroda.in',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -218,43 +312,134 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         },
       },
     ],
-    keywords: ['bank of baroda', 'baroda', 'bob world'],
   },
   'ssc.gov.in': {
     domain: 'ssc.gov.in',
-    domains: ['ssc.gov.in', 'ssc.nic.in'],
+    domains: ['ssc.gov.in', 'ssc.nic.in', 'sscnr.net.in', 'sscsr.gov.in'],
+    domainPatterns: ['^ssc[a-z]*\\.(gov\\.in|nic\\.in|net\\.in|org)$'],
     name: 'SSC',
     bgColor: '#FFFFFF',
     fgColor: '#0F2942',
     badgeAccentColor: '#FF9933',
     verified: true,
     defaultSource: 'exams',
-    badgeText: 'SSC',
-    keywords: ['ssc', 'staff selection commission', 'ssc cgl', 'ssc chsl', 'ssc je'],
+    officialPortal: 'https://ssc.gov.in',
+    attribution: 'Staff Selection Commission Pillar Crest · ssc.gov.in',
+    verificationStatus: 'verified-emblem',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'circle',
+        attrs: {
+          cx: 12,
+          cy: 12,
+          r: 9.6,
+          fill: '#0F2942',
+        },
+      },
+      {
+        tag: 'circle',
+        attrs: {
+          cx: 12,
+          cy: 12,
+          r: 7.8,
+          fill: 'none',
+          stroke: '#FF9933',
+          strokeWidth: 1.2,
+        },
+      },
+      {
+        tag: 'rect',
+        attrs: { x: 9.2, y: 15.5, width: 5.6, height: 2, rx: 0.6, fill: '#FFFFFF' },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M10.2 15V9.5H13.8V15M9 9.5H15L13.8 6.8H10.2L9 9.5Z',
+          fill: '#FACC15',
+        },
+      },
+      {
+        tag: 'circle',
+        attrs: { cx: 12, cy: 13.5, r: 1.4, fill: '#0F2942' },
+      },
+    ],
   },
   'dsssb.delhi.gov.in': {
     domain: 'dsssb.delhi.gov.in',
     domains: ['dsssb.delhi.gov.in', 'dsssbonline.nic.in'],
+    domainPatterns: ['^dsssb[a-z0-9-]*\\.(delhi\\.gov\\.in|nic\\.in)$'],
     name: 'DSSSB',
     bgColor: '#FFFFFF',
     fgColor: '#881337',
     badgeAccentColor: '#1E3A8A',
     verified: true,
     defaultSource: 'exams',
-    badgeText: 'DSSB',
-    keywords: ['dsssb', 'dsssbonline', 'delhi subordinate'],
+    officialPortal: 'https://dsssb.delhi.gov.in',
+    attribution: 'Delhi Subordinate Services Selection Board · dsssb.delhi.gov.in',
+    verificationStatus: 'verified-emblem',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'polygon',
+        attrs: {
+          points: '12,2.5 20.5,6.8 20.5,14.5 12,21.5 3.5,14.5 3.5,6.8',
+          fill: '#881337',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M7 14.5H17M8.5 14.5V10.5M12 14.5V9.5M15.5 14.5V10.5M7.5 10.5C9.5 7.2 14.5 7.2 16.5 10.5',
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 1.6,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'circle',
+        attrs: { cx: 12, cy: 7, r: 1.2, fill: '#FDE047' },
+      },
+    ],
   },
   'rssb.rajasthan.gov.in': {
     domain: 'rssb.rajasthan.gov.in',
     domains: ['rssb.rajasthan.gov.in', 'rsmssb.rajasthan.gov.in'],
+    domainPatterns: ['^(rssb|rsmssb)\\.rajasthan\\.gov\\.in$'],
     name: 'RSSB',
-    bgColor: '#FFFBF5',
-    fgColor: '#9A3412',
-    badgeAccentColor: '#D97706',
+    bgColor: '#9A3412',
+    fgColor: '#FFFFFF',
+    badgeAccentColor: '#FBBF24',
     verified: true,
     defaultSource: 'exams',
-    badgeText: 'RSSB',
-    keywords: ['rssb', 'rsmssb', 'rajasthan staff selection'],
+    officialPortal: 'https://rssb.rajasthan.gov.in',
+    attribution: 'Rajasthan Staff Selection Board Crest · rssb.rajasthan.gov.in',
+    verificationStatus: 'verified-emblem',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'rect',
+        attrs: { x: 2.5, y: 2.5, width: 19, height: 19, rx: 4, fill: '#9A3412' },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M6.5 18V11.2C6.5 7.8 9.2 5.8 12 5C14.8 5.8 17.5 7.8 17.5 11.2V18',
+          fill: 'none',
+          stroke: '#FDE68A',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M9.5 18V12.5C9.5 10.5 10.7 9.4 12 8.8C13.3 9.4 14.5 10.5 14.5 12.5V18',
+          fill: '#FFFFFF',
+        },
+      },
+    ],
   },
   'rrbcdg.gov.in': {
     domain: 'rrbcdg.gov.in',
@@ -263,12 +448,20 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
       'rrbapply.gov.in',
       'rrb.indianrailways.gov.in',
       'indianrailways.gov.in',
+      'rrbajmer.gov.in',
+      'rrbmumbai.gov.in',
+      'rrbkolkata.gov.in',
+      'rrballahabad.gov.in',
     ],
+    domainPatterns: ['^rrb[a-z0-9-]*\\.(gov\\.in|nic\\.in)$'],
     name: 'RRB JE',
     bgColor: '#B91C1C',
     fgColor: '#FFFFFF',
     verified: true,
     defaultSource: 'exams',
+    officialPortal: 'https://www.rrbapply.gov.in',
+    attribution: 'Indian Railways RRB Wheel Emblem · rrbapply.gov.in',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -294,16 +487,26 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         },
       },
     ],
-    keywords: ['rrb je', 'rrb', 'railway recruitment', 'rrbapply'],
   },
   'isro.gov.in': {
     domain: 'isro.gov.in',
-    domains: ['isro.gov.in', 'vssc.gov.in', 'sac.gov.in', 'ursc.gov.in'],
+    domains: [
+      'isro.gov.in',
+      'vssc.gov.in',
+      'sac.gov.in',
+      'ursc.gov.in',
+      'iprc.gov.in',
+      'shar.gov.in',
+    ],
+    domainPatterns: ['^([a-z0-9-]+\\.)?(isro|vssc|sac|ursc)\\.gov\\.in$'],
     name: 'ISRO',
     bgColor: '#FFFFFF',
     fgColor: '#FF6B00',
     verified: true,
     defaultSource: 'exams',
+    officialPortal: 'https://www.isro.gov.in',
+    attribution: 'ISRO Official Delta & Orbital Emblem · isro.gov.in',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -334,16 +537,19 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         },
       },
     ],
-    keywords: ['isro', 'icrb', 'vssc', 'space research'],
   },
   'barc.gov.in': {
     domain: 'barc.gov.in',
     domains: ['barc.gov.in', 'barconlineexam.com'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?(barc\\.gov\\.in|barconlineexam\\.com)$'],
     name: 'BARC',
     bgColor: '#0F4C5C',
     fgColor: '#5EEAD4',
     verified: true,
     defaultSource: 'exams',
+    officialPortal: 'https://www.barc.gov.in',
+    attribution: 'Bhabha Atomic Research Centre Atom Mark · barc.gov.in',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       { tag: 'circle', attrs: { cx: 12, cy: 12, r: 2.1, fill: '#FFFFFF' } },
@@ -377,16 +583,19 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         },
       },
     ],
-    keywords: ['barc', 'bhabha atomic', 'barconlineexam', 'oces', 'dgfs'],
   },
   'aai.aero': {
     domain: 'aai.aero',
     domains: ['aai.aero'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?aai\\.aero$'],
     name: 'AAI',
     bgColor: '#FFFFFF',
     fgColor: '#0369A1',
     verified: true,
     defaultSource: 'exams',
+    officialPortal: 'https://www.aai.aero',
+    attribution: 'Airports Authority of India Wing Mark · aai.aero',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -414,28 +623,59 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         },
       },
     ],
-    keywords: ['aai', 'airports authority', 'atc junior executive'],
   },
   'coalindia.in': {
     domain: 'coalindia.in',
-    domains: ['coalindia.in'],
+    domains: ['coalindia.in', 'easterncoal.gov.in', 'westerncoal.in'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?coalindia\\.in$'],
     name: 'Coal India',
     bgColor: '#18181B',
     fgColor: '#FFFFFF',
     badgeAccentColor: '#FACC15',
     verified: true,
     defaultSource: 'exams',
-    badgeText: 'CIL',
-    keywords: ['coal india', 'coalindia', 'cil mt'],
+    officialPortal: 'https://www.coalindia.in',
+    attribution: 'Coal India Limited Mineral Diamond Crest · coalindia.in',
+    verificationStatus: 'verified-emblem',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'polygon',
+        attrs: {
+          points: '12,2.5 20.5,7.2 20.5,16.8 12,21.5 3.5,16.8 3.5,7.2',
+          fill: '#18181B',
+          stroke: '#FACC15',
+          strokeWidth: 1.5,
+        },
+      },
+      {
+        tag: 'polygon',
+        attrs: {
+          points: '12,5.8 17.2,11.5 12,18.2 6.8,11.5',
+          fill: '#FFFFFF',
+        },
+      },
+      {
+        tag: 'polygon',
+        attrs: {
+          points: '12,8.8 14.6,12 12,15.5 9.4,12',
+          fill: '#FACC15',
+        },
+      },
+    ],
   },
   'iocl.com': {
     domain: 'iocl.com',
-    domains: ['iocl.com', 'indianoil.in'],
+    domains: ['iocl.com', 'indianoil.in', 'xtrapower.in'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?(iocl\\.com|indianoil\\.in)$'],
     name: 'IndianOil',
     bgColor: '#FFFFFF',
     fgColor: '#003399',
     verified: true,
     defaultSource: 'exams',
+    officialPortal: 'https://iocl.com',
+    attribution: 'IndianOil Corporation Official Roundel · iocl.com',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -455,16 +695,19 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         attrs: { x: 2.2, y: 10.7, width: 19.6, height: 2.6, fill: '#003399' },
       },
     ],
-    keywords: ['indianoil', 'indian oil', 'iocl'],
   },
   'mha.gov.in': {
     domain: 'mha.gov.in',
     domains: ['mha.gov.in', 'ncs.gov.in'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?mha\\.gov\\.in$'],
     name: 'Intelligence Bureau',
     bgColor: '#1E1B4B',
     fgColor: '#FDE047',
     verified: true,
     defaultSource: 'exams',
+    officialPortal: 'https://www.mha.gov.in',
+    attribution: 'Intelligence Bureau / MHA Emblem · mha.gov.in',
+    verificationStatus: 'verified-emblem',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -489,16 +732,19 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
       },
       { tag: 'circle', attrs: { cx: 12, cy: 12, r: 1.5, fill: '#FDE047' } },
     ],
-    keywords: ['intelligence bureau', 'ib acio', 'ib sa', 'mha.gov'],
   },
   'sebi.gov.in': {
     domain: 'sebi.gov.in',
     domains: ['sebi.gov.in'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?sebi\\.gov\\.in$'],
     name: 'SEBI',
     bgColor: '#FFFFFF',
     fgColor: '#1D4ED8',
     verified: true,
     defaultSource: 'exams',
+    officialPortal: 'https://www.sebi.gov.in',
+    attribution: 'SEBI Pyramid Logo Mark · sebi.gov.in',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -514,7 +760,6 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         attrs: { x: 10.8, y: 13.5, width: 2.4, height: 5.5, fill: '#FFFFFF' },
       },
     ],
-    keywords: ['sebi', 'sebi grade a', 'securities and exchange board'],
   },
   'gate.iisc.ac.in': {
     domain: 'gate.iisc.ac.in',
@@ -522,18 +767,27 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
       'gate.iisc.ac.in',
       'gate.iitm.ac.in',
       'gate.iitkgp.ac.in',
+      'gate.iitb.ac.in',
+      'gate.iitd.ac.in',
       'gate2025.iitr.ac.in',
       'gate2026.iitg.ac.in',
       'gate2027.iitm.ac.in',
-      'iitr.ac.in',
-      'iitg.ac.in',
-      'iisc.ac.in',
+    ],
+    domainPatterns: [
+      '^gate[0-9]*\\.(iisc|iitm|iitkgp|iitr|iitg|iitb|iitd|iitk)\\.ac\\.in$',
+      '^goaps\\.(iisc|iitm|iitkgp|iitr|iitg|iitb|iitd|iitk)\\.ac\\.in$',
+    ],
+    senderPatterns: [
+      '^(gate[0-9]*|goaps)@(iisc|iitm|iitkgp|iitr|iitg|iitb|iitd|iitk)\\.ac\\.in$',
     ],
     name: 'GATE',
     bgColor: '#065F46',
     fgColor: '#FFFFFF',
     verified: true,
     defaultSource: 'exams',
+    officialPortal: 'https://gate2026.iitg.ac.in',
+    attribution: 'GATE Examination Portal Crest · gate.iisc.ac.in',
+    verificationStatus: 'verified-emblem',
     viewBox: '0 0 24 24',
     svgElements: [
       {
@@ -555,7 +809,6 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
         attrs: { x: 19.5, y: 9.5, width: 1.8, height: 6.5, fill: '#FCD34D' },
       },
     ],
-    keywords: ['gate 202', 'gate exam', 'goaps', 'gate admit card', 'gate scorecard'],
   },
   'nptel.ac.in': {
     domain: 'nptel.ac.in',
@@ -563,16 +816,49 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
       'nptel.ac.in',
       'onlinecourses.nptel.ac.in',
       'nptel.iitm.ac.in',
+      'archive.nptel.ac.in',
       'swayam.gov.in',
+    ],
+    domainPatterns: [
+      '^([a-z0-9-]+\\.)?nptel\\.(ac\\.in|iitm\\.ac\\.in)$',
+      '^([a-z0-9-]+\\.)?swayam\\.gov\\.in$',
     ],
     name: 'NPTEL',
     bgColor: '#FFFFFF',
     fgColor: '#991B1B',
     badgeAccentColor: '#D97706',
     verified: true,
-    defaultSource: 'social',
-    badgeText: 'NPTL',
-    keywords: ['nptel', 'swayam', 'nptel exam', 'nptel assignment'],
+    defaultSource: 'learning',
+    officialPortal: 'https://nptel.ac.in',
+    attribution: 'NPTEL / SWAYAM Academic Crest · nptel.ac.in',
+    verificationStatus: 'verified-emblem',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'circle',
+        attrs: { cx: 12, cy: 12, r: 9.6, fill: '#991B1B' },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M6.5 8.5C8.5 7.7 10.6 7.9 12 8.9C13.4 7.9 15.5 7.7 17.5 8.5V16.2C15.5 15.4 13.4 15.6 12 16.6C10.6 15.6 8.5 15.4 6.5 16.2V8.5Z',
+          fill: '#FFFFFF',
+        },
+      },
+      {
+        tag: 'circle',
+        attrs: { cx: 12, cy: 6, r: 1.3, fill: '#FBBF24' },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M12 8.9V16.6',
+          fill: 'none',
+          stroke: '#991B1B',
+          strokeWidth: 1.3,
+        },
+      },
+    ],
   },
 
   // --- Global Tech & Productivity Brands ---
@@ -583,6 +869,9 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     fgColor: '#FFFFFF',
     verified: true,
     defaultSource: 'social',
+    officialPortal: 'https://github.com',
+    attribution: 'GitHub Invertocat Mark · github.com',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgPath:
       'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12',
@@ -594,6 +883,9 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     fgColor: '#FFFFFF',
     verified: true,
     defaultSource: 'transactional',
+    officialPortal: 'https://stripe.com',
+    attribution: 'Stripe Brand Mark · stripe.com',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgPath:
       'M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.591-7.305z',
@@ -605,6 +897,9 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     fgColor: '#FFFFFF',
     verified: true,
     defaultSource: 'social',
+    officialPortal: 'https://linear.app',
+    attribution: 'Linear App Mark · linear.app',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgPath:
       'M2.32 13.72a10.02 10.02 0 0 0 7.96 7.96L2.32 13.72Zm-.77-3.44 12.17 12.17a10.05 10.05 0 0 0 2.5-.91L2.46 7.78a10.05 10.05 0 0 0-.91 2.5Zm2.09-4.53L18.25 20.36a10.03 10.03 0 0 0 1.6-1.5L5.14 4.15a10.03 10.03 0 0 0-1.5 1.6Zm3.44-2.8 13.97 13.97A10 10 0 0 0 7.08 2.95Z',
@@ -616,6 +911,9 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     fgColor: '#FFFFFF',
     verified: true,
     defaultSource: 'social',
+    officialPortal: 'https://figma.com',
+    attribution: 'Figma Brand Mark · figma.com',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgPath:
       'M8.5 2A3.5 3.5 0 0 0 5 5.5 3.5 3.5 0 0 0 8.5 9H12V2H8.5zm0 7A3.5 3.5 0 0 0 5 12.5 3.5 3.5 0 0 0 8.5 16H12V9H8.5zm0 7A3.5 3.5 0 0 0 5 19.5 3.5 3.5 0 0 0 8.5 23a3.5 3.5 0 0 0 3.5-3.5V16H8.5zM12 2v7h3.5a3.5 3.5 0 1 0 0-7H12zm3.5 7a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
@@ -626,43 +924,27 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     bgColor: '#FFFFFF',
     fgColor: '#111827',
     verified: true,
-    defaultSource: 'promotional',
+    defaultSource: 'learning',
+    officialPortal: 'https://notion.so',
+    attribution: 'Notion Cube Mark · notion.so',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgPath:
       'M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.98-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466l1.823 1.447zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.886l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952l1.448.327s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.14c-.093-.514.28-.887.747-.933l3.222-.187z',
   },
   'vercel.com': {
     domain: 'vercel.com',
+    domains: ['vercel.com', 'vercel.app'],
     name: 'Vercel',
     bgColor: '#000000',
     fgColor: '#FFFFFF',
     verified: true,
-    defaultSource: 'transactional',
+    defaultSource: 'website',
+    officialPortal: 'https://vercel.com',
+    attribution: 'Vercel Triangle Mark · vercel.com',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgPath: 'M12 2L2 20h20L12 2z',
-    keywords: ['vercel', 'aayush-ki-pehchan'],
-  },
-  'slack.com': {
-    domain: 'slack.com',
-    name: 'Slack',
-    bgColor: '#4A154B',
-    fgColor: '#FFFFFF',
-    verified: true,
-    defaultSource: 'social',
-    viewBox: '0 0 24 24',
-    svgPath:
-      'M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zm1.271 0a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313zM8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zm0 1.271a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312zm10.122 2.521a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zm-1.268 0a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312zm-2.523 10.122a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zm0-1.268a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z',
-  },
-  'amazon.com': {
-    domain: 'amazon.com',
-    name: 'Amazon',
-    bgColor: '#FF9900',
-    fgColor: '#111827',
-    verified: true,
-    defaultSource: 'transactional',
-    viewBox: '0 0 24 24',
-    svgPath:
-      'M13.958 10.09c0 1.232.029 2.256-.591 3.351-.502.891-1.301 1.438-2.186 1.438-1.214 0-1.922-.924-1.922-2.292 0-2.692 2.415-3.182 4.7-3.182v.685zm3.186 7.705a.66.66 0 0 1-.753.075c-1.057-.879-1.247-1.286-1.825-2.123-1.745 1.778-2.982 2.312-5.243 2.312-2.677 0-4.763-1.652-4.763-4.961 0-2.583 1.401-4.342 3.392-5.202 1.727-.758 4.139-.895 5.984-1.103v-.412c0-.756.059-1.651-.386-2.304-.387-.585-1.124-.827-1.774-.827-1.205 0-2.28.619-2.543 1.903-.054.286-.263.567-.551.581l-3.074-.331c-.258-.058-.545-.267-.471-.663C5.812 1.663 9.018.5 11.883.5c1.491 0 3.44.397 4.614 1.524 1.491 1.391 1.351 3.246 1.351 5.265v4.768c0 1.433.595 2.061 1.154 2.835.197.274.24.602-.01.808-.626.523-1.741 1.496-2.353 2.041l.505.054zm2.62 2.942c-2.927 2.16-7.17 3.31-10.822 3.31-5.118 0-9.726-1.894-13.214-5.042-.274-.247-.029-.584.3-.392 3.765 2.192 8.423 3.511 13.235 3.511 3.244 0 6.814-.673 10.097-2.067.495-.212.911.326.404.68z',
   },
   'spotify.com': {
     domain: 'spotify.com',
@@ -671,88 +953,49 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     fgColor: '#FFFFFF',
     verified: true,
     defaultSource: 'promotional',
+    officialPortal: 'https://spotify.com',
+    attribution: 'Spotify Wave Mark · spotify.com',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgPath:
       'M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z',
   },
-  'netflix.com': {
-    domain: 'netflix.com',
-    name: 'Netflix',
-    bgColor: '#E50914',
-    fgColor: '#FFFFFF',
-    verified: true,
-    defaultSource: 'promotional',
-    viewBox: '0 0 24 24',
-    svgPath:
-      'M5.398 0v.006c3.028 8.556 5.37 15.175 8.348 23.596 2.344.058 4.85.398 4.854.398-2.8-7.924-5.923-16.747-8.487-24zm8.489 0v9.63L18.6 22.951c-.043-7.86-.004-15.913.002-22.95zM5.398 1.05V24c1.873-.225 2.81-.312 4.715-.398v-9.22z',
-  },
-  'paypal.com': {
-    domain: 'paypal.com',
-    name: 'PayPal',
-    bgColor: '#003087',
-    fgColor: '#FFFFFF',
+  'amazon.com': {
+    domain: 'amazon.com',
+    domains: ['amazon.com', 'amazon.in'],
+    name: 'Amazon',
+    bgColor: '#FF9900',
+    fgColor: '#111827',
     verified: true,
     defaultSource: 'transactional',
+    officialPortal: 'https://amazon.in',
+    attribution: 'Amazon Smile Mark · amazon.com',
+    verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgPath:
-      'M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C5.026.382 5.474 0 5.998 0h7.46c2.57 0 4.578.543 5.69 1.81 1.01 1.15 1.304 2.42 1.012 4.287-.023.143-.047.288-.077.437-.983 5.05-4.349 6.797-8.647 6.797h-2.19c-.524 0-.968.382-1.05.9l-1.12 7.106z',
-  },
-  'shopify.com': {
-    domain: 'shopify.com',
-    name: 'Shopify',
-    bgColor: '#95BF47',
-    fgColor: '#FFFFFF',
-    verified: true,
-    defaultSource: 'transactional',
-    viewBox: '0 0 24 24',
-    svgPath:
-      'M15.337 3.415a.44.44 0 0 0-.383-.303c-.156-.013-3.175-.236-3.175-.236s-2.104-2.095-2.337-2.327c-.232-.232-.688-.162-.864-.11-.027.008-.465.144-1.196.37C6.647-.016 5.647.002 5.487.015c-.123.01-.217.04-.304.095-.935.586-1.564 1.84-1.829 3.091-.955.296-1.63.505-1.716.533-.534.168-.55.184-.621.689C.963 4.804 0 12.226 0 12.226l12.695 2.382L18.175 13.4s-2.815-9.903-2.838-9.985z',
-  },
-  'dropbox.com': {
-    domain: 'dropbox.com',
-    name: 'Dropbox',
-    bgColor: '#0061FF',
-    fgColor: '#FFFFFF',
-    verified: true,
-    defaultSource: 'social',
-    viewBox: '0 0 24 24',
-    svgPath:
-      'M6 2L0 6l6 4 6-4-6-4zm12 0l-6 4 6 4 6-4-6-4zM0 14l6 4 6-4-6-4-6 4zm18-4l-6 4 6 4 6-4-6-4zM6 19l6 4 6-4-6-4-6 4z',
-  },
-  'discord.com': {
-    domain: 'discord.com',
-    name: 'Discord',
-    bgColor: '#5865F2',
-    fgColor: '#FFFFFF',
-    verified: true,
-    defaultSource: 'social',
-    viewBox: '0 0 24 24',
-    svgPath:
-      'M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z',
-  },
-  'apple.com': {
-    domain: 'apple.com',
-    name: 'Apple',
-    bgColor: '#1D1D1F',
-    fgColor: '#FFFFFF',
-    verified: true,
-    defaultSource: 'transactional',
-    viewBox: '0 0 24 24',
-    svgPath:
-      'M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3z',
-  },
-  'openai.com': {
-    domain: 'openai.com',
-    name: 'OpenAI',
-    bgColor: '#10A37F',
-    fgColor: '#FFFFFF',
-    verified: true,
-    defaultSource: 'transactional',
-    viewBox: '0 0 24 24',
-    svgPath:
-      'M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646z',
+      'M13.958 10.09c0 1.232.029 2.256-.591 3.351-.502.891-1.301 1.438-2.186 1.438-1.214 0-1.922-.924-1.922-2.292 0-2.692 2.415-3.182 4.7-3.182v.685zm3.186 7.705a.66.66 0 0 1-.753.075c-1.057-.879-1.247-1.286-1.825-2.123-1.745 1.778-2.982 2.312-5.243 2.312-2.677 0-4.763-1.652-4.763-4.961 0-2.583 1.401-4.342 3.392-5.202 1.727-.758 4.139-.895 5.984-1.103v-.412c0-.756.059-1.651-.386-2.304-.387-.585-1.124-.827-1.774-.827-1.205 0-2.28.619-2.543 1.903-.054.286-.263.567-.551.581l-3.074-.331c-.258-.058-.545-.267-.471-.663C5.812 1.663 9.018.5 11.883.5c1.491 0 3.44.397 4.614 1.524 1.491 1.391 1.351 3.246 1.351 5.265v4.768c0 1.433.595 2.061 1.154 2.835.197.274.24.602-.01.808-.626.523-1.741 1.496-2.353 2.041l.505.054zm2.62 2.942c-2.927 2.16-7.17 3.31-10.822 3.31-5.118 0-9.726-1.894-13.214-5.042-.274-.247-.029-.584.3-.392 3.765 2.192 8.423 3.511 13.235 3.511 3.244 0 6.814-.673 10.097-2.067.495-.212.911.326.404.68z',
   },
 };
+
+export const INDIAN_ORGANIZATION_DOMAINS = [
+  'ibps.in',
+  'sbi.co.in',
+  'federalbank.co.in',
+  'bankofbaroda.in',
+  'ssc.gov.in',
+  'dsssb.delhi.gov.in',
+  'rssb.rajasthan.gov.in',
+  'rrbcdg.gov.in',
+  'isro.gov.in',
+  'barc.gov.in',
+  'aai.aero',
+  'coalindia.in',
+  'iocl.com',
+  'mha.gov.in',
+  'sebi.gov.in',
+  'gate.iisc.ac.in',
+  'nptel.ac.in',
+] as const;
 
 export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
   {
@@ -762,6 +1005,10 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#1E3A8A',
     logoMode: 'preset',
     sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-sbi',
@@ -769,7 +1016,32 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     label: 'SBI',
     color: '#0095D9',
     logoMode: 'preset',
-    sourceType: 'transactional',
+    sourceType: 'banking',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
+  },
+  {
+    id: 'preset-federalbank',
+    domain: 'federalbank.co.in',
+    label: 'Federal Bank',
+    color: '#004C8F',
+    logoMode: 'preset',
+    sourceType: 'banking',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
+  },
+  {
+    id: 'preset-bob',
+    domain: 'bankofbaroda.in',
+    label: 'Bank of Baroda',
+    color: '#F26522',
+    logoMode: 'preset',
+    sourceType: 'banking',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-ssc',
@@ -778,46 +1050,10 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#0F2942',
     logoMode: 'preset',
     sourceType: 'exams',
-  },
-  {
-    id: 'preset-nptel',
-    domain: 'nptel.ac.in',
-    label: 'NPTEL',
-    color: '#991B1B',
-    logoMode: 'preset',
-    sourceType: 'social',
-  },
-  {
-    id: 'preset-isro',
-    domain: 'isro.gov.in',
-    label: 'ISRO',
-    color: '#FF6B00',
-    logoMode: 'preset',
-    sourceType: 'exams',
-  },
-  {
-    id: 'preset-barc',
-    domain: 'barc.gov.in',
-    label: 'BARC',
-    color: '#0F4C5C',
-    logoMode: 'preset',
-    sourceType: 'exams',
-  },
-  {
-    id: 'preset-rrb',
-    domain: 'rrbcdg.gov.in',
-    label: 'RRB JE',
-    color: '#B91C1C',
-    logoMode: 'preset',
-    sourceType: 'exams',
-  },
-  {
-    id: 'preset-gate',
-    domain: 'gate.iisc.ac.in',
-    label: 'GATE',
-    color: '#065F46',
-    logoMode: 'preset',
-    sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-dsssb',
@@ -826,6 +1062,10 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#881337',
     logoMode: 'preset',
     sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-rssb',
@@ -834,6 +1074,46 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#9A3412',
     logoMode: 'preset',
     sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
+  },
+  {
+    id: 'preset-rrb',
+    domain: 'rrbcdg.gov.in',
+    label: 'RRB / RRB JE',
+    color: '#B91C1C',
+    logoMode: 'preset',
+    sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
+  },
+  {
+    id: 'preset-isro',
+    domain: 'isro.gov.in',
+    label: 'ISRO',
+    color: '#FF6B00',
+    logoMode: 'preset',
+    sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
+  },
+  {
+    id: 'preset-barc',
+    domain: 'barc.gov.in',
+    label: 'BARC',
+    color: '#0F4C5C',
+    logoMode: 'preset',
+    sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-aai',
@@ -842,6 +1122,10 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#0369A1',
     logoMode: 'preset',
     sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-coalindia',
@@ -850,6 +1134,10 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#18181B',
     logoMode: 'preset',
     sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-iocl',
@@ -858,6 +1146,10 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#F37021',
     logoMode: 'preset',
     sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-ib',
@@ -866,6 +1158,10 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#1E1B4B',
     logoMode: 'preset',
     sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
     id: 'preset-sebi',
@@ -874,30 +1170,50 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     color: '#1D4ED8',
     logoMode: 'preset',
     sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
-    id: 'preset-federalbank',
-    domain: 'federalbank.co.in',
-    label: 'Federal Bank',
-    color: '#004C8F',
+    id: 'preset-gate',
+    domain: 'gate.iisc.ac.in',
+    label: 'GATE',
+    color: '#065F46',
     logoMode: 'preset',
-    sourceType: 'transactional',
+    sourceType: 'exams',
+    gmailLabel: 'Exam Registrations',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
   {
-    id: 'preset-bob',
-    domain: 'bankofbaroda.in',
-    label: 'Bank of Baroda',
-    color: '#F26522',
+    id: 'preset-nptel',
+    domain: 'nptel.ac.in',
+    label: 'NPTEL',
+    color: '#991B1B',
     logoMode: 'preset',
-    sourceType: 'transactional',
+    sourceType: 'learning',
+    gmailLabel: 'Nptel',
+    priority: 10,
+    enabled: true,
+    isPreset: true,
   },
 ];
 
-export function extractDomainFromEmail(email: string): string {
+export function extractFullHostFromEmail(email: string): string {
   const cleaned = email.trim().toLowerCase();
   const atIdx = cleaned.lastIndexOf('@');
-  if (atIdx === -1) return cleaned;
-  const host = cleaned.slice(atIdx + 1).replace(/[>\s]/g, '');
+  const rawHost = atIdx === -1 ? cleaned : cleaned.slice(atIdx + 1);
+  return rawHost
+    .replace(/^https?:\/\//, '')
+    .replace(/[>\s]/g, '')
+    .split('/')[0]
+    .split('?')[0];
+}
+
+export function extractDomainFromEmail(email: string): string {
+  const host = extractFullHostFromEmail(email);
   const parts = host.split('.').filter(Boolean);
   if (parts.length <= 2) return host;
   const lastTwo = parts.slice(-2).join('.');
@@ -905,11 +1221,15 @@ export function extractDomainFromEmail(email: string): string {
     'co.uk',
     'com.au',
     'co.in',
+    'bank.in',
     'co.jp',
     'org.uk',
     'gov.in',
     'ac.in',
     'nic.in',
+    'net.in',
+    'org.in',
+    'edu.in',
   ]);
   if (multiTlds.has(lastTwo) && parts.length >= 3) {
     return parts.slice(-3).join('.');
@@ -917,72 +1237,178 @@ export function extractDomainFromEmail(email: string): string {
   return lastTwo;
 }
 
-export function findKnownBrand(
-  senderEmail: string,
-  senderName = '',
-  subject = ''
-): BrandDefinition | undefined {
-  const domain = extractDomainFromEmail(senderEmail);
-  const fullHost = senderEmail.includes('@')
-    ? senderEmail.split('@')[1].trim().toLowerCase()
-    : domain;
+export function isValidSafeLogoUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (/^https:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+    } catch {
+      return false;
+    }
+  }
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed.length <= 180_000;
+  }
+  if (/^data:image\/svg\+xml/i.test(trimmed)) {
+    const decoded = trimmed.toLowerCase();
+    return (
+      !decoded.includes('<script') &&
+      !decoded.includes('javascript:') &&
+      !decoded.includes('onload=') &&
+      !decoded.includes('onerror=') &&
+      trimmed.length <= 80_000
+    );
+  }
+  return false;
+}
 
+/**
+ * Matches sender against verified domain & official subdomain patterns ONLY.
+ * Never infers an organization solely from a weak keyword inside email subjects.
+ */
+export function findKnownBrand(senderEmail: string): BrandDefinition | undefined {
+  const domain = extractDomainFromEmail(senderEmail);
+  const fullHost = extractFullHostFromEmail(senderEmail);
+  if (!domain || !fullHost) return undefined;
+
+  // Reject personal webmail providers from falsely assuming institutional identity
+  if (PERSONAL_WEBMAIL_DOMAINS.has(domain)) {
+    return undefined;
+  }
+
+  if (KNOWN_BRANDS[fullHost]) return KNOWN_BRANDS[fullHost];
   if (KNOWN_BRANDS[domain]) return KNOWN_BRANDS[domain];
 
   const allBrands = Object.values(KNOWN_BRANDS);
-  const domainMatch = allBrands.find((b) =>
+  const explicitMatch = allBrands.find((b) =>
     b.domains?.some(
       (d) => fullHost === d || fullHost.endsWith('.' + d) || domain === d
     )
   );
-  if (domainMatch) return domainMatch;
+  if (explicitMatch) return explicitMatch;
 
-  const searchText = `${senderName} ${senderEmail} ${subject}`.toLowerCase();
-  return allBrands.find((b) =>
-    b.keywords?.some((kw) => searchText.includes(kw))
+  const cleanedEmail = senderEmail.trim().toLowerCase();
+  return allBrands.find(
+    (b) =>
+      b.domainPatterns?.some((pattern) => {
+        try {
+          return new RegExp(pattern, 'i').test(fullHost);
+        } catch {
+          return false;
+        }
+      }) ||
+      b.senderPatterns?.some((pattern) => {
+        try {
+          return new RegExp(pattern, 'i').test(cleanedEmail);
+        } catch {
+          return false;
+        }
+      })
   );
 }
 
+/**
+ * Clear precedence between user-created rules and built-in presets:
+ * 1. Rule must be enabled (`rule.enabled !== false`).
+ * 2. Exact senderEmail match (tier 4) > Exact fullHost (tier 3) > Root domain (tier 2) > Subdomain/Registry alias (tier 1).
+ * 3. User-created rules (`!rule.isPreset`) outrank built-in presets (`rule.isPreset === true`) at equal specificity.
+ * 4. Higher explicit numeric `priority` wins within the same tier.
+ */
 export function findMatchingCustomRule(
   senderEmail: string,
-  customRules: CustomDomainRule[] = [],
-  senderName = '',
-  subject = ''
+  customRules: CustomDomainRule[] = []
 ): CustomDomainRule | undefined {
   if (!customRules.length) return undefined;
+  const cleanedEmail = senderEmail.trim().toLowerCase();
   const domain = extractDomainFromEmail(senderEmail);
-  const fullHost = senderEmail.includes('@')
-    ? senderEmail.split('@')[1].trim().toLowerCase()
-    : domain;
+  const fullHost = extractFullHostFromEmail(senderEmail);
+  const knownBrand = findKnownBrand(senderEmail);
 
-  const exactMatch = customRules.find((r) => {
-    const ruleDomain = r.domain.trim().toLowerCase();
-    return (
-      ruleDomain === domain ||
-      fullHost === ruleDomain ||
-      fullHost.endsWith('.' + ruleDomain)
-    );
-  });
-  if (exactMatch) return exactMatch;
+  const scored: { rule: CustomDomainRule; score: number }[] = [];
 
-  const brand = findKnownBrand(senderEmail, senderName, subject);
-  if (brand) {
-    return customRules.find(
-      (r) => r.domain.trim().toLowerCase() === brand.domain.toLowerCase()
-    );
+  for (const rule of customRules) {
+    if (rule.enabled === false) continue;
+
+    const ruleEmail = rule.senderEmail?.trim().toLowerCase();
+    const ruleDomain = rule.domain.trim().toLowerCase().replace(/^www\./, '');
+    const priority = typeof rule.priority === 'number' ? rule.priority : rule.isPreset ? 10 : 50;
+    const userBoost = rule.isPreset ? 0 : 1000;
+
+    let tier = 0;
+    if (ruleEmail && cleanedEmail && ruleEmail === cleanedEmail) {
+      tier = 4;
+    } else if (!ruleEmail && ruleDomain) {
+      if (fullHost === ruleDomain) {
+        tier = 3;
+      } else if (domain === ruleDomain) {
+        tier = 2;
+      } else if (fullHost.endsWith('.' + ruleDomain)) {
+        tier = 1.5;
+      } else if (knownBrand && knownBrand.domain.toLowerCase() === ruleDomain) {
+        tier = 1;
+      }
+    }
+
+    if (tier > 0) {
+      const score = tier * 100_000 + userBoost + priority;
+      scored.push({ rule, score });
+    }
   }
-  return undefined;
+
+  if (!scored.length) return undefined;
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0].rule;
+}
+
+function normalizeLabelText(raw: string): string {
+  return raw
+    .replace(/^Search for all messages with label\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function doesLabelMatchRuleName(domLabel: string, ruleLabelName: string): boolean {
+  const cleanDom = normalizeLabelText(domLabel).toLowerCase();
+  const cleanRule = ruleLabelName.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!cleanDom || !cleanRule) return false;
+  if (cleanDom === cleanRule) return true;
+
+  // Handle truncated Gmail label chips (e.g. "Exam Registr..." or "Aayush ki Me…")
+  const stripped = cleanDom.replace(/(\.\.\.|…)+$/, '').trim();
+  if (stripped.length >= 4 && cleanDom !== stripped && cleanRule.startsWith(stripped)) {
+    return true;
+  }
+  return false;
+}
+
+export function findMatchingLabelRules(
+  labels: string[] | undefined,
+  labelRules: GmailLabelRule[]
+): GmailLabelRule[] {
+  if (!labels || labels.length === 0 || !labelRules.length) return [];
+  const activeRules = labelRules.filter((r) => r.enabled !== false);
+  const matched: GmailLabelRule[] = [];
+  const seenIds = new Set<string>();
+
+  for (const rule of activeRules) {
+    if (seenIds.has(rule.id)) continue;
+    const isHit = labels.some((lbl) => doesLabelMatchRuleName(lbl, rule.labelName));
+    if (isHit) {
+      seenIds.add(rule.id);
+      matched.push(rule);
+    }
+  }
+  return matched;
 }
 
 export function findMatchingLabelRule(
   labels: string[] | undefined,
   labelRules: GmailLabelRule[]
 ): GmailLabelRule | undefined {
-  if (!labels || labels.length === 0) return undefined;
-  const lowered = labels.map((l) => l.trim().toLowerCase());
-  return labelRules.find((rule) =>
-    lowered.includes(rule.labelName.trim().toLowerCase())
-  );
+  return findMatchingLabelRules(labels, labelRules)[0];
 }
 
 export function classifyEmailSource(
@@ -993,36 +1419,28 @@ export function classifyEmailSource(
   labelRules: GmailLabelRule[] = [],
   senderName = ''
 ): EmailSourceType {
-  const domain = extractDomainFromEmail(senderEmail);
-
-  const labelMatch = findMatchingLabelRule(labels, labelRules);
-  if (labelMatch) {
-    return labelMatch.targetSource;
-  }
-
-  const customMatch = findMatchingCustomRule(
-    senderEmail,
-    customRules,
-    senderName,
-    subject
-  );
+  // 1. Custom / Preset rule explicit category assignment (precedence respected)
+  const customMatch = findMatchingCustomRule(senderEmail, customRules);
   if (customMatch?.sourceType) {
     return customMatch.sourceType;
   }
 
+  // 2. Verified Institutional Registry category
+  const domain = extractDomainFromEmail(senderEmail);
   if (PERSONAL_WEBMAIL_DOMAINS.has(domain)) {
     return 'personal';
   }
 
-  const brand = findKnownBrand(senderEmail, senderName, subject);
+  const brand = findKnownBrand(senderEmail);
   if (brand) {
     return brand.defaultSource;
   }
 
+  // 3. Domain & subject heuristics (single deterministic category, no duplicates)
   const text = `${senderEmail} ${senderName} ${subject}`.toLowerCase();
 
   if (
-    /(exam|admit card|hall ticket|registration|application|ibps|ssc|dsssb|rssb|rrb|isro|barc|aai|coal india|indianoil|intelligence bureau|sebi|gate)/.test(
+    /(admit card|hall ticket|exam registration|exam city|roll no|recruitment|ctet|upsc|ssc|ibps|rrb|isro|barc|gate)/.test(
       text
     )
   ) {
@@ -1030,7 +1448,31 @@ export function classifyEmailSource(
   }
 
   if (
-    /(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|deploy|auto-confirm|account|statement)/.test(
+    /(upi|neft|rtgs|imps|e-statement|bank account|debited|credited|ifsc|netbanking|passbook)/.test(
+      text
+    )
+  ) {
+    return 'banking';
+  }
+
+  if (
+    /(nptel|swayam|coursework|lecture|assignment|syllabus|certificate|coursera|edx|quiz)/.test(
+      text
+    )
+  ) {
+    return 'learning';
+  }
+
+  if (
+    /(vercel|netlify|deployment|portfolio|aayush-ki-pehchan|domain renewal|dns|ssl certificate|build succeeded)/.test(
+      text
+    )
+  ) {
+    return 'website';
+  }
+
+  if (
+    /(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|otp|account)/.test(
       text
     )
   ) {
@@ -1038,26 +1480,131 @@ export function classifyEmailSource(
   }
 
   if (
-    /(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|nptel|course|assignment)/.test(
+    /(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|github|figma|linear)/.test(
       text
     )
   ) {
     return 'social';
   }
 
-  if (
-    /(digest|newsletter|weekly|sale|offer|promo|discount|premium|subscription|launch)/.test(
-      text
-    )
-  ) {
-    return 'promotional';
+  // 4. Optional label-assisted fallback ONLY when sender heuristics don't specify transactional/promo
+  const labelMatch = findMatchingLabelRule(labels, labelRules);
+  if (labelMatch?.targetSource) {
+    return labelMatch.targetSource;
   }
 
   return 'promotional';
 }
 
+export function resolveEmailSource(
+  email: MockEmail,
+  customRules: CustomDomainRule[] = [],
+  labelRules: GmailLabelRule[] = []
+): EmailSourceType {
+  const customMatch = findMatchingCustomRule(email.senderEmail, customRules);
+  if (customMatch?.sourceType) {
+    return customMatch.sourceType;
+  }
+
+  const known = findKnownBrand(email.senderEmail);
+  if (known) {
+    return known.defaultSource;
+  }
+
+  if (PERSONAL_WEBMAIL_DOMAINS.has(extractDomainFromEmail(email.senderEmail))) {
+    return 'personal';
+  }
+
+  return (
+    email.sourceType ||
+    classifyEmailSource(
+      email.senderEmail,
+      email.subject,
+      customRules,
+      email.labels || [],
+      labelRules,
+      email.senderName
+    )
+  );
+}
+
+export function inspectEmailResolution(
+  senderEmail: string,
+  subject: string,
+  labels: string[],
+  config: ExtensionConfig,
+  senderName = ''
+): RuleMatchResolution {
+  const domain = extractDomainFromEmail(senderEmail);
+  const fullHost = extractFullHostFromEmail(senderEmail);
+  const matchedRule = findMatchingCustomRule(senderEmail, config.customRules) || null;
+  const matchedBrand = findKnownBrand(senderEmail) || null;
+  const matchedLabels = findMatchingLabelRules(labels, config.labelRules);
+  const cleanAllLabels = labels.map(normalizeLabelText).filter(Boolean);
+  const unmatchedLabels = cleanAllLabels.filter(
+    (l) => !matchedLabels.some((m) => doesLabelMatchRuleName(l, m.labelName))
+  );
+
+  let matchReason: RuleMatchResolution['matchReason'] = 'monogram-fallback';
+  if (matchedRule) {
+    if (matchedRule.senderEmail) {
+      matchReason = matchedRule.isPreset ? 'preset-exact-email' : 'user-exact-email';
+    } else {
+      matchReason = matchedRule.isPreset ? 'preset-domain' : 'user-domain';
+    }
+  } else if (matchedBrand) {
+    matchReason = fullHost === matchedBrand.domain ? 'registry-domain' : 'registry-subdomain';
+  } else if (PERSONAL_WEBMAIL_DOMAINS.has(domain)) {
+    matchReason = 'personal-webmail';
+  } else if (domain.includes('.')) {
+    matchReason = 'favicon-fallback';
+  }
+
+  const category = classifyEmailSource(
+    senderEmail,
+    subject,
+    config.customRules,
+    labels,
+    config.labelRules,
+    senderName
+  );
+
+  let categoryReason = 'Content heuristic classification';
+  if (matchedRule?.sourceType) {
+    categoryReason = matchedRule.isPreset
+      ? `Preset rule (${matchedRule.label})`
+      : `User rule (${matchedRule.label}, priority ${matchedRule.priority ?? 50})`;
+  } else if (matchedBrand) {
+    categoryReason = `Institutional registry (${matchedBrand.name})`;
+  } else if (PERSONAL_WEBMAIL_DOMAINS.has(domain)) {
+    categoryReason = 'Personal webmail provider';
+  }
+
+  const organizationName =
+    matchedRule?.label ||
+    matchedBrand?.name ||
+    senderName.trim() ||
+    domain.split('.')[0] ||
+    'Unknown Sender';
+
+  return {
+    senderEmail,
+    domain,
+    fullHost,
+    organizationName,
+    matchedRule,
+    matchedBrand,
+    matchReason,
+    category,
+    categoryReason,
+    matchedLabels,
+    unmatchedLabels,
+    allLabels: cleanAllLabels,
+  };
+}
+
 export const CUSTOM_RULE_ICONS: Record<
-  import('../types/extension').CustomRuleIconKey,
+  CustomRuleIconKey,
   { label: string; paths: string[] }
 > = {
   building: {
@@ -1073,14 +1620,14 @@ export const CUSTOM_RULE_ICONS: Record<
     ],
   },
   card: {
-    label: 'Billing',
+    label: 'Banking',
     paths: [
       'M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Z',
       'M2 10h20',
     ],
   },
   shield: {
-    label: 'Security',
+    label: 'Govt',
     paths: [
       'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
       'm9 12 2 2 4-4',
@@ -1099,7 +1646,7 @@ export const CUSTOM_RULE_ICONS: Record<
     paths: ['m18 16 4-4-4-4', 'm6 8-4 4 4 4', 'm14.5 4-5 16'],
   },
   file: {
-    label: 'Docs',
+    label: 'Exams',
     paths: [
       'M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z',
       'M14 2v6h6',
@@ -1108,7 +1655,7 @@ export const CUSTOM_RULE_ICONS: Record<
     ],
   },
   globe: {
-    label: 'Web',
+    label: 'Website',
     paths: [
       'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z',
       'M2 12h20',
@@ -1124,30 +1671,8 @@ export const CUSTOM_RULE_ICONS: Record<
   },
 };
 
-export function resolveEmailSource(
-  email: MockEmail,
-  customRules: CustomDomainRule[] = [],
-  labelRules: GmailLabelRule[] = []
-): EmailSourceType {
-  const labelMatch = findMatchingLabelRule(email.labels, labelRules);
-  if (labelMatch) {
-    return labelMatch.targetSource;
-  }
-
-  const customMatch = findMatchingCustomRule(
-    email.senderEmail,
-    customRules,
-    email.senderName,
-    email.subject
-  );
-  if (customMatch?.sourceType) {
-    return customMatch.sourceType;
-  }
-  return email.sourceType;
-}
-
 export function hexToRgba(hex: string, alpha: number): string {
-  const normalized = hex.replace('#', '');
+  const normalized = (hex || '#2563EB').replace('#', '');
   const full =
     normalized.length === 3
       ? normalized
@@ -1202,12 +1727,29 @@ export const INITIAL_EMAILS: MockEmail[] = [
     ],
   },
   {
+    id: 'm-sbi-exam',
+    senderName: 'SBI Recruitment',
+    senderEmail: 'crpd@sbi.co.in',
+    subject: 'SBI PO Recruitment: Preliminary Examination Call Letter Released',
+    snippet: 'Download Admit Card from bank.sbi/careers · Exam Date Dec 21',
+    time: '10:56 AM',
+    unread: true,
+    starred: true,
+    sourceType: 'banking',
+    labels: ['Exam Registrations'],
+    hasAttachment: true,
+    bodyParagraphs: [
+      'State Bank of India Central Recruitment & Promotion Department has issued your Preliminary Exam Call Letter.',
+      'Notice how Pehchaan displays the official SBI emblem and your Exam Registrations label simultaneously without confusing sender identity with the Gmail label.',
+    ],
+  },
+  {
     id: 'm-isro',
     senderName: 'ISRO ICRB',
     senderEmail: 'icrb@isro.gov.in',
     subject: 'ISRO Scientist/Engineer SC Recruitment: Admit Card Released',
     snippet: 'Exam Center: New Delhi · Reporting Time: 08:30 AM',
-    time: '10:48 AM',
+    time: '10:42 AM',
     unread: true,
     starred: true,
     sourceType: 'exams',
@@ -1227,11 +1769,11 @@ export const INITIAL_EMAILS: MockEmail[] = [
     time: '10:15 AM',
     unread: true,
     starred: false,
-    sourceType: 'social',
-    labels: ['Nptel'],
+    sourceType: 'learning',
+    labels: ['Nptel', 'Exam Registrations'],
     bodyParagraphs: [
       'Week 6 lectures and graded assignment for Programming in Modern C++ are live on the NPTEL portal.',
-      'Final exam city selection window closes this Friday.',
+      'Notice how multiple existing Gmail labels (Nptel + Exam Registrations) are both recognized and rendered simultaneously.',
     ],
   },
   {
@@ -1243,7 +1785,7 @@ export const INITIAL_EMAILS: MockEmail[] = [
     time: '9:40 AM',
     unread: true,
     starred: true,
-    sourceType: 'transactional',
+    sourceType: 'website',
     labels: ['Aayush ki Mehnat'],
     bodyParagraphs: [
       'Your latest commit to aayush-ki-pehchan has been built and promoted to production.',
@@ -1259,7 +1801,7 @@ export const INITIAL_EMAILS: MockEmail[] = [
     time: '9:12 AM',
     unread: false,
     starred: false,
-    sourceType: 'transactional',
+    sourceType: 'banking',
     bodyParagraphs: [
       'Your SBI Savings Account was debited by ₹1,250.00 via UPI Ref 434918203912.',
       'If you did not authorize this transaction, report immediately via SBI YONO or 1800-11-1109.',
@@ -1329,6 +1871,21 @@ export const INITIAL_EMAILS: MockEmail[] = [
     ],
   },
   {
+    id: 'm-stripe',
+    senderName: 'Stripe',
+    senderEmail: 'receipts@stripe.com',
+    subject: 'Receipt for domain renewal (#INV-9042)',
+    snippet: 'Paid ₹1,199.00 · Invoice PDF attached',
+    time: 'Dec 11',
+    unread: false,
+    starred: false,
+    sourceType: 'transactional',
+    hasAttachment: true,
+    bodyParagraphs: [
+      'Your payment receipt #INV-9042 has been processed successfully.',
+    ],
+  },
+  {
     id: 'm-bob',
     senderName: 'Bank of Baroda',
     senderEmail: 'alerts@bankofbaroda.in',
@@ -1337,7 +1894,7 @@ export const INITIAL_EMAILS: MockEmail[] = [
     time: 'Dec 11',
     unread: false,
     starred: false,
-    sourceType: 'transactional',
+    sourceType: 'banking',
     hasAttachment: true,
     bodyParagraphs: [
       'Your monthly Bank of Baroda e-Statement is attached.',
@@ -1352,7 +1909,7 @@ export const INITIAL_EMAILS: MockEmail[] = [
     time: 'Dec 10',
     unread: false,
     starred: false,
-    sourceType: 'transactional',
+    sourceType: 'banking',
     bodyParagraphs: [
       'An amount of ₹18,500.00 has been credited via NEFT to your Federal Bank account.',
     ],
@@ -1375,14 +1932,14 @@ export const INITIAL_EMAILS: MockEmail[] = [
     id: 'm-personal',
     senderName: 'Elena Vance',
     senderEmail: 'elena.vance@gmail.com',
-    subject: 'Coffee this Friday after your exam prep?',
-    snippet: 'Hey! Would love to catch up and see the new website updates.',
+    subject: 'Good luck with IBPS & SBI prep this Friday!',
+    snippet: 'Hey! Let me know after your mock test if you want to catch up.',
     time: 'Dec 9',
     unread: false,
     starred: false,
     sourceType: 'personal',
     bodyParagraphs: [
-      'Hey! Would love to catch up and see the new website updates.',
+      'Hey! Good luck with your mock test this week. Notice that even though "IBPS" and "SBI" appear in this personal message subject, Pehchaan strictly validates sender domains and never misidentifies @gmail.com senders as IBPS or SBI.',
     ],
   },
 ];

@@ -2,16 +2,27 @@ export type LogoShape = 'circle' | 'rounded' | 'square';
 export type LogoSize = 20 | 24 | 28;
 export type PersonalEmailMode = 'monogram' | 'hide';
 export type GmailTheme = 'light' | 'dark';
+
 export type EmailSourceType =
   | 'exams'
+  | 'banking'
+  | 'learning'
+  | 'website'
   | 'transactional'
   | 'social'
   | 'promotional'
   | 'personal';
+
 export type InboxFilter = 'all' | EmailSourceType;
 export type InboxGroupingMode = 'grouped' | 'list';
 
-export type CustomRuleLogoMode = 'preset' | 'monogram' | 'icon' | 'url';
+export type CustomRuleLogoMode =
+  | 'preset'
+  | 'monogram'
+  | 'icon'
+  | 'url'
+  | 'upload';
+
 export type CustomRuleIconKey =
   | 'building'
   | 'card'
@@ -24,13 +35,31 @@ export type CustomRuleIconKey =
 
 export interface CustomDomainRule {
   id: string;
+  /** Optional exact sender email address (takes precedence over domain-wide matching) */
+  senderEmail?: string;
+  /** Sender domain or subdomain pattern (e.g. sbi.co.in, alerts.sbi.co.in) */
   domain: string;
+  /** Display organization name */
   label: string;
+  /** Custom monogram text override when logoMode === 'monogram' */
+  monogramText?: string;
+  /** Badge accent or fill color */
   color: string;
   logoMode?: CustomRuleLogoMode;
   iconKey?: CustomRuleIconKey;
+  /** Verified HTTPS image URL */
   customImageUrl?: string;
+  /** Locally uploaded PNG/JPG/WebP/SVG data URI */
+  uploadedLogoDataUrl?: string;
   sourceType?: EmailSourceType;
+  /** Optional Gmail label expectation/association without replacing existing Gmail labels */
+  gmailLabel?: string;
+  /** Higher number wins on equal specificity; user rules default to 50, presets to 10 */
+  priority?: number;
+  /** Toggle rule on/off without removing it */
+  enabled?: boolean;
+  /** Marks built-in 17 Indian presets vs user-authored rules */
+  isPreset?: boolean;
 }
 
 export interface GmailLabelRule {
@@ -38,7 +67,13 @@ export interface GmailLabelRule {
   labelName: string;
   description: string;
   color: string;
-  targetSource: EmailSourceType;
+  /** Optional subtle surface tint in Gmail rows/cards when this label is present */
+  applyTint?: boolean;
+  /** Optional badge border highlight */
+  showBadge?: boolean;
+  /** Optional fallback category only if sender is unclassified; never overrides verified sender identity */
+  targetSource?: EmailSourceType;
+  enabled?: boolean;
 }
 
 export type CategoryColorMap = Record<EmailSourceType, string>;
@@ -54,6 +89,14 @@ export interface ExtensionConfig {
   gmailTheme: GmailTheme;
   showExtensionLogos: boolean;
   categoryTheming: boolean;
+  /** Toggle colored ring around sender logos */
+  showLogoRing: boolean;
+  /** Toggle soft background row tinting inside inbox */
+  showRowTint: boolean;
+  /** Toggle inline category badge pill/tag inside inbox rows */
+  showCategoryBadge: boolean;
+  /** Optional category visibility filter (hidden categories stay unstyled or filtered in studio) */
+  enabledCategories: EmailSourceType[];
   groupingMode: InboxGroupingMode;
   categoryColors: CategoryColorMap;
   customRules: CustomDomainRule[];
@@ -80,6 +123,11 @@ export interface SvgShapeElement {
   attrs: Record<string, string | number>;
 }
 
+export type VerificationStatus =
+  | 'verified-svg'
+  | 'verified-emblem'
+  | 'domain-favicon';
+
 export interface BrandDefinition {
   domain: string;
   name: string;
@@ -87,12 +135,40 @@ export interface BrandDefinition {
   fgColor: string;
   verified: boolean;
   defaultSource: EmailSourceType;
+  attribution: string;
+  verificationStatus: VerificationStatus;
+  officialPortal: string;
   svgPath?: string;
   svgPaths?: string[];
   svgElements?: SvgShapeElement[];
   badgeText?: string;
   badgeAccentColor?: string;
-  keywords?: string[];
   domains?: string[];
+  domainPatterns?: string[];
+  senderPatterns?: string[];
   viewBox?: string;
+}
+
+export interface RuleMatchResolution {
+  senderEmail: string;
+  domain: string;
+  fullHost: string;
+  organizationName: string;
+  matchedRule: CustomDomainRule | null;
+  matchedBrand: BrandDefinition | null;
+  matchReason:
+    | 'user-exact-email'
+    | 'user-domain'
+    | 'preset-exact-email'
+    | 'preset-domain'
+    | 'registry-domain'
+    | 'registry-subdomain'
+    | 'personal-webmail'
+    | 'favicon-fallback'
+    | 'monogram-fallback';
+  category: EmailSourceType;
+  categoryReason: string;
+  matchedLabels: GmailLabelRule[];
+  unmatchedLabels: string[];
+  allLabels: string[];
 }

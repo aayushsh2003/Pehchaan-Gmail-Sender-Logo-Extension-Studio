@@ -1,4 +1,9 @@
-import { CUSTOM_RULE_ICONS, KNOWN_BRANDS } from '../data/brands';
+import {
+  ALL_CATEGORIES,
+  CUSTOM_RULE_ICONS,
+  KNOWN_BRANDS,
+  PERSONAL_WEBMAIL_DOMAINS,
+} from '../data/brands';
 import { ExtensionConfig } from '../types/extension';
 
 export interface GeneratedExtensionFile {
@@ -8,47 +13,87 @@ export interface GeneratedExtensionFile {
   content: string;
 }
 
-export function generateExtensionFiles(config: ExtensionConfig): GeneratedExtensionFile[] {
-  const customRulesMap = config.customRules.reduce<
-    Record<
-      string,
-      {
-        label: string;
-        color: string;
-        logoMode?: string;
-        iconKey?: string;
-        customImageUrl?: string;
-        sourceType?: string;
-      }
-    >
-  >((acc, rule) => {
-    const normalized = rule.domain.trim().toLowerCase();
-    if (normalized) {
-      acc[normalized] = {
-        label: rule.label || normalized,
-        color: rule.color || '#2563EB',
-        ...(rule.logoMode ? { logoMode: rule.logoMode } : {}),
-        ...(rule.iconKey ? { iconKey: rule.iconKey } : {}),
-        ...(rule.customImageUrl ? { customImageUrl: rule.customImageUrl } : {}),
-        ...(rule.sourceType ? { sourceType: rule.sourceType } : {}),
-      };
-    }
-    return acc;
-  }, {});
+export function generateExtensionFiles(
+  config: ExtensionConfig
+): GeneratedExtensionFile[] {
+  const serializedRules = config.customRules
+    .filter((r) => Boolean(r.domain && r.domain.trim()))
+    .map((rule) => ({
+      id: rule.id,
+      ...(rule.senderEmail
+        ? { senderEmail: rule.senderEmail.trim().toLowerCase() }
+        : {}),
+      domain: rule.domain.trim().toLowerCase(),
+      label: rule.label || rule.domain.trim().toLowerCase(),
+      ...(rule.monogramText
+        ? { monogramText: rule.monogramText.trim().toUpperCase() }
+        : {}),
+      color: rule.color || '#2563EB',
+      logoMode: rule.logoMode || 'monogram',
+      ...(rule.iconKey ? { iconKey: rule.iconKey } : {}),
+      ...(rule.customImageUrl ? { customImageUrl: rule.customImageUrl } : {}),
+      ...(rule.uploadedLogoDataUrl
+        ? { uploadedLogoDataUrl: rule.uploadedLogoDataUrl }
+        : {}),
+      ...(rule.sourceType ? { sourceType: rule.sourceType } : {}),
+      ...(rule.gmailLabel ? { gmailLabel: rule.gmailLabel } : {}),
+      priority:
+        typeof rule.priority === 'number'
+          ? rule.priority
+          : rule.isPreset
+          ? 10
+          : 50,
+      enabled: rule.enabled !== false,
+      isPreset: Boolean(rule.isPreset),
+    }));
+
+  const serializedLabelRules = config.labelRules.map((lr) => ({
+    id: lr.id,
+    labelName: lr.labelName,
+    description: lr.description,
+    color: lr.color,
+    applyTint: lr.applyTint !== false,
+    showBadge: lr.showBadge !== false,
+    ...(lr.targetSource ? { targetSource: lr.targetSource } : {}),
+    enabled: lr.enabled !== false,
+  }));
+
+  const defaultPrefsObj = {
+    enabled: config.enabled,
+    shape: config.shape,
+    size: config.size,
+    showVerifiedBadge: config.showVerifiedBadge,
+    showSubtleBorder: config.showSubtleBorder,
+    hoverZoom: config.hoverZoom,
+    personalEmailMode: config.personalEmailMode,
+    categoryTheming: config.categoryTheming,
+    showLogoRing: config.showLogoRing,
+    showRowTint: config.showRowTint,
+    showCategoryBadge: config.showCategoryBadge,
+    enabledCategories:
+      config.enabledCategories.length > 0
+        ? config.enabledCategories
+        : ALL_CATEGORIES,
+    categoryColors: config.categoryColors,
+  };
+
+  const defaultRulesPayload = {
+    customRules: serializedRules,
+    labelRules: serializedLabelRules,
+  };
 
   const manifestJson = JSON.stringify(
     {
       manifest_version: 3,
-      name: 'Pehchaan — Gmail Sender Logos & Source Themes',
-      version: '1.2.0',
+      name: 'Pehchaan — Gmail Sender Logos & Label Recognition',
+      version: '1.3.0',
       author: 'Aayush Sharma',
       homepage_url: 'https://aayush-ki-pehchan.vercel.app/',
       description:
-        'Displays crisp sender brand logos, classifies incoming mail by Gmail labels and source type (Exams, Banks, Social, Promo), and applies color themes inside Gmail.',
+        'Displays verified sender brand logos, 8 email category themes, custom domain rules, and existing Gmail labels inside Gmail.',
       permissions: ['storage'],
       host_permissions: [
         'https://mail.google.com/*',
-        'https://logo.clearbit.com/*',
         'https://www.google.com/*',
         'https://icons.duckduckgo.com/*',
       ],
@@ -82,36 +127,64 @@ export function generateExtensionFiles(config: ExtensionConfig): GeneratedExtens
     2
   );
 
-  const defaultConfigObj = {
-    enabled: config.enabled,
-    shape: config.shape,
-    size: config.size,
-    showVerifiedBadge: config.showVerifiedBadge,
-    showSubtleBorder: config.showSubtleBorder,
-    hoverZoom: config.hoverZoom,
-    personalEmailMode: config.personalEmailMode,
-    categoryTheming: config.categoryTheming,
-    categoryColors: config.categoryColors,
-    customRules: customRulesMap,
-    labelRules: config.labelRules.map((lr) => ({
-      labelName: lr.labelName,
-      color: lr.color,
-      targetSource: lr.targetSource,
-    })),
-  };
-
-  const backgroundJs = `// Pehchaan Service Worker
-const DEFAULT_SETTINGS = ${JSON.stringify(defaultConfigObj, null, 2)};
+  const backgroundJs = `// Pehchaan Service Worker (Manifest V3)
+const DEFAULT_PREFS = ${JSON.stringify(defaultPrefsObj, null, 2)};
+const DEFAULT_RULES = ${JSON.stringify(defaultRulesPayload, null, 2)};
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const existing = await chrome.storage.sync.get('pehchaanSettings');
-  if (!existing.pehchaanSettings) {
-    await chrome.storage.sync.set({ pehchaanSettings: DEFAULT_SETTINGS });
+  try {
+    const syncData = await chrome.storage.sync.get(['pehchaanPrefs', 'pehchaanSettings']);
+    const prevPrefs = syncData.pehchaanPrefs || syncData.pehchaanSettings || {};
+    const mergedPrefs = {
+      ...DEFAULT_PREFS,
+      ...prevPrefs,
+      categoryColors: {
+        ...DEFAULT_PREFS.categoryColors,
+        ...(prevPrefs.categoryColors || {})
+      },
+      enabledCategories: Array.isArray(prevPrefs.enabledCategories) && prevPrefs.enabledCategories.length > 0
+        ? Array.from(new Set([...prevPrefs.enabledCategories, 'banking', 'learning', 'website']))
+        : DEFAULT_PREFS.enabledCategories
+    };
+    await chrome.storage.sync.set({ pehchaanPrefs: mergedPrefs });
+
+    const localData = await chrome.storage.local.get('pehchaanRules');
+    const prevRules = localData.pehchaanRules || {};
+    const existingCustom = Array.isArray(prevRules.customRules) ? prevRules.customRules : [];
+    const mergedCustom = [
+      ...existingCustom,
+      ...DEFAULT_RULES.customRules.filter((preset) =>
+        !existingCustom.some(
+          (r) =>
+            (r.senderEmail || '') === (preset.senderEmail || '') &&
+            (r.domain || '').toLowerCase() === (preset.domain || '').toLowerCase()
+        )
+      )
+    ];
+
+    const existingLabels = Array.isArray(prevRules.labelRules) ? prevRules.labelRules : [];
+    const mergedLabels = [
+      ...existingLabels,
+      ...DEFAULT_RULES.labelRules.filter((dl) =>
+        !existingLabels.some(
+          (el) => (el.labelName || '').trim().toLowerCase() === dl.labelName.trim().toLowerCase()
+        )
+      )
+    ];
+
+    await chrome.storage.local.set({
+      pehchaanRules: {
+        customRules: mergedCustom,
+        labelRules: mergedLabels
+      }
+    });
+  } catch (err) {
+    // Fallback gracefully without surfacing blocking errors
   }
 });
 `;
 
-  const contentCss = `/* Pehchaan Gmail Sender Logo & Source Theme Styles */
+  const contentCss = `/* Pehchaan Gmail Sender Logos, Category Themes & Label Recognition */
 .mb-logo-wrap {
   display: inline-flex;
   align-items: center;
@@ -126,7 +199,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 }
 
 .mb-logo-wrap[data-hover="true"]:hover {
-  transform: scale(1.12);
+  transform: scale(1.1);
 }
 
 .mb-logo-wrap[data-themed="true"] {
@@ -150,36 +223,19 @@ chrome.runtime.onInstalled.addListener(async () => {
   border: 1px solid rgba(15, 23, 42, 0.12);
 }
 
-.mb-shape-circle {
-  border-radius: 9999px;
-}
-
-.mb-shape-rounded {
-  border-radius: 6px;
-}
-
-.mb-shape-square {
-  border-radius: 2px;
-}
-
-.mb-outer-circle {
-  border-radius: 9999px;
-}
-
-.mb-outer-rounded {
-  border-radius: 8px;
-}
-
-.mb-outer-square {
-  border-radius: 3px;
-}
+.mb-shape-circle { border-radius: 9999px; }
+.mb-shape-rounded { border-radius: 6px; }
+.mb-shape-square { border-radius: 2px; }
+.mb-outer-circle { border-radius: 9999px; }
+.mb-outer-rounded { border-radius: 8px; }
+.mb-outer-square { border-radius: 3px; }
 
 .mb-logo-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
-  padding: 2px;
+  padding: 1.5px;
   background-color: #ffffff;
   box-sizing: border-box;
 }
@@ -208,20 +264,39 @@ chrome.runtime.onInstalled.addListener(async () => {
   pointer-events: none;
 }
 
-.mb-verified-dot svg {
-  width: 6px;
-  height: 6px;
-  stroke: #ffffff;
-  stroke-width: 3;
-  fill: none;
+.mb-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+  flex-shrink: 0;
 }
 
-.mb-source-tag {
+.mb-label-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.mb-category-badge {
   font-size: 11px;
   font-weight: 600;
   margin-left: 6px;
-  opacity: 0.88;
+  opacity: 0.9;
   white-space: nowrap;
+}
+
+/* Preserve Gmail sender ellipsis */
+.yW.mb-sender-cell {
+  display: inline-flex !important;
+  align-items: center !important;
+  max-width: 100%;
 }
 
 /* Gmail Dark Theme Compatibility */
@@ -231,35 +306,33 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
 }
 `;
 
-  const contentJs = `// Pehchaan Content Script for Gmail
+  const contentJs = `// Pehchaan Content Script for Gmail (Manifest V3)
 (() => {
-  const DEFAULT_SETTINGS = ${JSON.stringify(defaultConfigObj, null, 2)};
-
-  const PERSONAL_DOMAINS = new Set([
-    'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com',
-    'live.com', 'yahoo.com', 'icloud.com', 'me.com', 'proton.me',
-    'protonmail.com', 'aol.com', 'fastmail.com'
-  ]);
+  const DEFAULT_PREFS = ${JSON.stringify(defaultPrefsObj, null, 2)};
+  const DEFAULT_RULES = ${JSON.stringify(defaultRulesPayload, null, 2)};
+  const PERSONAL_DOMAINS = new Set(${JSON.stringify([...PERSONAL_WEBMAIL_DOMAINS])});
 
   const MONOGRAM_COLORS = [
     '#1E293B', '#1D4ED8', '#0F766E', '#7C2D12',
     '#4338CA', '#047857', '#B45309', '#BE123C'
   ];
 
-  const VERIFIED_DOMAINS = new Set([
-    'github.com', 'stripe.com', 'linear.app', 'figma.com', 'notion.so',
-    'vercel.com', 'slack.com', 'amazon.com', 'spotify.com', 'netflix.com',
-    'paypal.com', 'shopify.com', 'dropbox.com', 'discord.com', 'apple.com',
-    'openai.com', 'google.com', 'microsoft.com', 'airbnb.com', 'uber.com'
-  ]);
-
-  const SOURCE_LABELS = {
+  const CATEGORY_LABELS = {
     exams: 'Exams & Govt',
+    banking: 'Banking',
+    learning: 'Learning',
+    website: 'Website',
     transactional: 'Transactional',
-    social: 'Social & Learning',
+    social: 'Social & Dev',
     promotional: 'Promotional',
     personal: 'Personal'
   };
+
+  const SYSTEM_NON_LABELS = new Set([
+    'inbox', 'starred', 'important', 'snoozed', 'sent', 'drafts',
+    'all mail', 'spam', 'trash', 'chats', 'scheduled', 'attachment',
+    'not starred', 'mark as read', 'mark as unread', 'delete', 'archive'
+  ]);
 
   const BUILTIN_BRANDS = ${JSON.stringify(Object.values(KNOWN_BRANDS))};
 
@@ -269,35 +342,90 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     )
   )};
 
-  let currentSettings = { ...DEFAULT_SETTINGS };
-  let rafScheduled = false;
+  let currentPrefs = { ...DEFAULT_PREFS };
+  let currentRules = { ...DEFAULT_RULES };
+
+  const LOGO_CACHE_KEY = 'pehchaanLogoCache';
+  const SUCCESS_TTL_MS = 24 * 60 * 60 * 1000;
+  const FAILURE_TTL_MS = 60 * 60 * 1000;
+  const memoryLogoCache = new Map();
+  const inFlightLogoProbes = new Map();
+  let persistentLogoCache = {};
+
+  let debounceTimer = null;
+  let rafId = null;
+  let observer = null;
+  let isMutating = false;
+
+  function extractFullHost(email) {
+    if (!email) return '';
+    const cleaned = String(email).trim().toLowerCase();
+    const atIndex = cleaned.lastIndexOf('@');
+    const rawHost = atIndex === -1 ? cleaned : cleaned.slice(atIndex + 1);
+    return rawHost.replace(/^https?:\\/\\//, '').replace(/[>\\s]/g, '').split('/')[0].split('?')[0];
+  }
 
   function extractRootDomain(email) {
-    if (!email) return '';
-    const cleaned = email.trim().toLowerCase();
-    const atIndex = cleaned.lastIndexOf('@');
-    if (atIndex === -1) return '';
-    const host = cleaned.slice(atIndex + 1).replace(/[>\\s]/g, '');
+    const host = extractFullHost(email);
+    if (!host) return '';
     const parts = host.split('.').filter(Boolean);
     if (parts.length <= 2) return host;
     const lastTwo = parts.slice(-2).join('.');
-    const multiTlds = new Set(['co.uk', 'com.au', 'co.in', 'co.jp', 'org.uk', 'gov.in', 'ac.in', 'nic.in']);
+    const multiTlds = new Set([
+      'co.uk', 'com.au', 'co.in', 'bank.in', 'co.jp',
+      'org.uk', 'gov.in', 'ac.in', 'nic.in', 'net.in', 'org.in', 'edu.in'
+    ]);
     if (multiTlds.has(lastTwo) && parts.length >= 3) {
       return parts.slice(-3).join('.');
     }
     return lastTwo;
   }
 
+  function isValidSafeLogoUrl(url) {
+    if (!url || typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (/^https:\\/\\//i.test(trimmed)) {
+      try {
+        const parsed = new URL(trimmed);
+        return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+      } catch (e) {
+        return false;
+      }
+    }
+    if (/^data:image\\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+      return trimmed.length <= 180000;
+    }
+    if (/^data:image\\/svg\\+xml/i.test(trimmed)) {
+      const low = trimmed.toLowerCase();
+      return !low.includes('<script') && !low.includes('javascript:') && !low.includes('onerror=') && !low.includes('onload=') && trimmed.length <= 80000;
+    }
+    return false;
+  }
+
+  function normalizeLabelText(raw) {
+    return String(raw || '')
+      .replace(/^Search for all messages with label\\s+/i, '')
+      .replace(/\\s+/g, ' ')
+      .trim();
+  }
+
+  function isLikelyUserLabel(text) {
+    const clean = normalizeLabelText(text);
+    if (!clean || clean.length > 64) return false;
+    if (SYSTEM_NON_LABELS.has(clean.toLowerCase())) return false;
+    return true;
+  }
+
   function getActiveHashLabel() {
     try {
       const hash = window.location.hash || '';
-      const labelMatch = hash.match(/^#label\/([^/]+)/i);
+      const labelMatch = hash.match(/^#label\\/([^/?]+)/i);
       if (labelMatch && labelMatch[1]) {
-        return decodeURIComponent(labelMatch[1].replace(/\+/g, ' ')).trim();
+        return decodeURIComponent(labelMatch[1].replace(/\\+/g, ' ')).trim();
       }
-      const searchMatch = hash.match(/label(?:%3A|:)([^/&]+)/i);
+      const searchMatch = hash.match(/label(?:%3A|:)([^/&?]+)/i);
       if (searchMatch && searchMatch[1]) {
-        return decodeURIComponent(searchMatch[1].replace(/\+/g, ' ')).replace(/^["']|["']$/g, '').trim();
+        return decodeURIComponent(searchMatch[1].replace(/\\+/g, ' ')).replace(/^["']|["']$/g, '').trim();
       }
     } catch (e) {
       // Ignore malformed hash
@@ -305,89 +433,178 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     return '';
   }
 
-  function extractRowLabels(row) {
-    const found = [];
-    const activeHashLabel = getActiveHashLabel();
-    if (activeHashLabel) found.push(activeHashLabel);
+  function collectUniqueLabels(candidates) {
+    const map = new Map();
+    candidates.forEach((raw) => {
+      const clean = normalizeLabelText(raw);
+      if (!isLikelyUserLabel(clean)) return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    });
+    return Array.from(map.values());
+  }
 
-    const nodes = row.querySelectorAll('.at[title], .av, .ar, .yi [title], .yi span, .yi div, [data-tooltip], [aria-label]');
+  function extractRowLabels(row) {
+    const raw = [];
+    const activeHashLabel = getActiveHashLabel();
+    if (activeHashLabel) raw.push(activeHashLabel);
+
+    const nodes = row.querySelectorAll('.yi .at[title], .yi .av, .ar .at[title], .ar .av, [aria-label*="messages with label"], [data-tooltip*="messages with label"]');
     nodes.forEach((node) => {
       const title = node.getAttribute('title') || '';
       const tooltip = node.getAttribute('data-tooltip') || '';
       const aria = node.getAttribute('aria-label') || '';
       const text = node.childElementCount === 0 ? (node.textContent || '') : '';
-      if (title.trim()) found.push(title.trim());
-      if (tooltip.trim()) found.push(tooltip.trim());
-      if (aria.trim()) found.push(aria.trim());
-      if (text.trim()) found.push(text.trim());
+      if (title) raw.push(title);
+      else if (tooltip) raw.push(tooltip);
+      else if (aria) raw.push(aria);
+      if (text && !title && !tooltip) raw.push(text);
     });
-    return found;
+    return collectUniqueLabels(raw);
   }
 
   function extractThreadLabels() {
-    const found = [];
+    const raw = [];
     const activeHashLabel = getActiveHashLabel();
-    if (activeHashLabel) found.push(activeHashLabel);
+    if (activeHashLabel) raw.push(activeHashLabel);
 
     const header = document.querySelector('[role="main"] .ha') || document.querySelector('[role="main"]');
-    if (!header) return found;
+    if (!header) return collectUniqueLabels(raw);
 
-    const nodes = header.querySelectorAll('.hN[title], .at[title], .av, .ar, [data-tooltip]');
+    const nodes = header.querySelectorAll('.hN[title], .hN .hO, .at[title], .av, [aria-label*="messages with label"]');
     nodes.forEach((node) => {
       const title = node.getAttribute('title') || '';
-      const tooltip = node.getAttribute('data-tooltip') || '';
+      const aria = node.getAttribute('aria-label') || '';
       const text = node.childElementCount === 0 ? (node.textContent || '') : '';
-      if (title.trim()) found.push(title.trim());
-      if (tooltip.trim()) found.push(tooltip.trim());
-      if (text.trim()) found.push(text.trim());
+      if (title) raw.push(title);
+      else if (aria) raw.push(aria);
+      if (text && !title) raw.push(text);
     });
-    return found;
+    return collectUniqueLabels(raw);
   }
 
-  function findMatchingLabelRule(rowLabels) {
-    const rules = Array.isArray(currentSettings.labelRules) ? currentSettings.labelRules : [];
-    if (!rules.length || !rowLabels.length) return null;
-    const lowered = rowLabels.map((l) => l.replace(/\s+/g, ' ').toLowerCase());
-    return rules.find((rule) => {
-      const target = (rule.labelName || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      return target && lowered.some((l) => l === target || l.includes(target));
-    }) || null;
+  function doesLabelMatchRuleName(domLabel, ruleLabelName) {
+    const cleanDom = normalizeLabelText(domLabel).toLowerCase();
+    const cleanRule = normalizeLabelText(ruleLabelName).toLowerCase();
+    if (!cleanDom || !cleanRule) return false;
+    if (cleanDom === cleanRule) return true;
+    const stripped = cleanDom.replace(/(\\.\\.\\.|…)+$/, '').trim();
+    if (stripped.length >= 4 && cleanDom !== stripped && cleanRule.startsWith(stripped)) {
+      return true;
+    }
+    return false;
   }
 
-  function findKnownBrand(emailAddress, senderName, subjectText) {
+  function findMatchingLabelRules(rowLabels) {
+    const rules = (currentRules.labelRules || []).filter((r) => r.enabled !== false);
+    if (!rules.length || !rowLabels.length) return [];
+    const matched = [];
+    const seen = new Set();
+    rules.forEach((rule) => {
+      if (seen.has(rule.id || rule.labelName)) return;
+      if (rowLabels.some((lbl) => doesLabelMatchRuleName(lbl, rule.labelName))) {
+        seen.add(rule.id || rule.labelName);
+        matched.push(rule);
+      }
+    });
+    return matched;
+  }
+
+  // Strictly match sender domains & official subdomain patterns (no weak keyword subject false positives)
+  function findKnownBrand(emailAddress) {
     const domain = extractRootDomain(emailAddress);
-    const cleaned = (emailAddress || '').trim().toLowerCase();
-    const atIdx = cleaned.lastIndexOf('@');
-    const fullHost = atIdx !== -1 ? cleaned.slice(atIdx + 1).replace(/[>\\s]/g, '') : domain;
+    const fullHost = extractFullHost(emailAddress);
+    if (!domain || !fullHost || PERSONAL_DOMAINS.has(domain)) return null;
 
     const exact = BUILTIN_BRANDS.find((b) =>
       b.domain === domain ||
+      b.domain === fullHost ||
       (Array.isArray(b.domains) && b.domains.some((d) => fullHost === d || fullHost.endsWith('.' + d) || domain === d))
     );
     if (exact) return exact;
 
-    const searchText = ((senderName || '') + ' ' + (emailAddress || '') + ' ' + (subjectText || '')).toLowerCase();
+    const cleanedEmail = String(emailAddress || '').trim().toLowerCase();
     return BUILTIN_BRANDS.find((b) =>
-      Array.isArray(b.keywords) && b.keywords.some((kw) => searchText.includes(kw))
+      (Array.isArray(b.domainPatterns) && b.domainPatterns.some((pattern) => {
+        try {
+          return new RegExp(pattern, 'i').test(fullHost);
+        } catch (e) {
+          return false;
+        }
+      })) ||
+      (Array.isArray(b.senderPatterns) && b.senderPatterns.some((pattern) => {
+        try {
+          return new RegExp(pattern, 'i').test(cleanedEmail);
+        } catch (e) {
+          return false;
+        }
+      }))
     ) || null;
   }
 
-  function findCustomRule(emailAddress, senderName, subjectText) {
-    const rules = currentSettings.customRules || {};
+  // Precedence: exact senderEmail > exact fullHost > root domain > subdomain/alias; user rule beats preset; higher priority wins
+  function findCustomRule(emailAddress) {
+    const rules = currentRules.customRules || [];
+    if (!rules.length || !emailAddress) return null;
+
+    const cleanedEmail = String(emailAddress).trim().toLowerCase();
     const domain = extractRootDomain(emailAddress);
-    if (rules[domain]) return rules[domain];
+    const fullHost = extractFullHost(emailAddress);
+    const known = findKnownBrand(emailAddress);
 
-    const cleaned = (emailAddress || '').trim().toLowerCase();
-    const atIdx = cleaned.lastIndexOf('@');
-    const fullHost = atIdx !== -1 ? cleaned.slice(atIdx + 1).replace(/[>\\s]/g, '') : domain;
-    const subKey = Object.keys(rules).find(
-      (k) => fullHost === k || fullHost.endsWith('.' + k)
-    );
-    if (subKey) return rules[subKey];
+    let bestRule = null;
+    let bestScore = -1;
 
-    const known = findKnownBrand(emailAddress, senderName, subjectText);
-    if (known && rules[known.domain]) return rules[known.domain];
-    return null;
+    for (let i = 0; i < rules.length; i++) {
+      const rule = rules[i];
+      if (!rule || rule.enabled === false) continue;
+
+      const ruleEmail = (rule.senderEmail || '').trim().toLowerCase();
+      const ruleDomain = (rule.domain || '').trim().toLowerCase().replace(/^www\\./, '');
+      const priority = typeof rule.priority === 'number' ? rule.priority : (rule.isPreset ? 10 : 50);
+      const userBoost = rule.isPreset ? 0 : 1000;
+
+      let tier = 0;
+      if (ruleEmail && ruleEmail === cleanedEmail) {
+        tier = 4;
+      } else if (!ruleEmail && ruleDomain) {
+        if (fullHost === ruleDomain) tier = 3;
+        else if (domain === ruleDomain) tier = 2;
+        else if (fullHost.endsWith('.' + ruleDomain)) tier = 1.5;
+        else if (known && known.domain.toLowerCase() === ruleDomain) tier = 1;
+      }
+
+      if (tier > 0) {
+        const score = tier * 100000 + userBoost + priority;
+        if (score > bestScore) {
+          bestScore = score;
+          bestRule = rule;
+        }
+      }
+    }
+    return bestRule;
+  }
+
+  function classifyCategory(emailAddress, senderName, subjectText, customRule, matchedLabels) {
+    if (customRule && customRule.sourceType) return customRule.sourceType;
+    const domain = extractRootDomain(emailAddress);
+    if (PERSONAL_DOMAINS.has(domain)) return 'personal';
+
+    const known = findKnownBrand(emailAddress);
+    if (known && known.defaultSource) return known.defaultSource;
+
+    const text = ((emailAddress || '') + ' ' + (senderName || '') + ' ' + (subjectText || '')).toLowerCase();
+    if (/(admit card|hall ticket|exam registration|exam city|roll no|recruitment|ctet|upsc|ssc|ibps|rrb|isro|barc|gate)/.test(text)) return 'exams';
+    if (/(upi|neft|rtgs|imps|e-statement|bank account|debited|credited|ifsc|netbanking)/.test(text)) return 'banking';
+    if (/(nptel|swayam|coursework|lecture|assignment|syllabus|certificate|coursera|edx)/.test(text)) return 'learning';
+    if (/(vercel|netlify|deployment|portfolio|aayush-ki-pehchan|domain renewal|dns|ssl certificate)/.test(text)) return 'website';
+    if (/(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|otp|account)/.test(text)) return 'transactional';
+    if (/(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|github|figma|linear)/.test(text)) return 'social';
+
+    if (matchedLabels && matchedLabels.length > 0 && matchedLabels[0].targetSource) {
+      return matchedLabels[0].targetSource;
+    }
+    return 'promotional';
   }
 
   function hexToRgba(hex, alpha) {
@@ -399,31 +616,6 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     const g = (num >> 8) & 255;
     const b = num & 255;
     return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
-  }
-
-  function classifySource(emailAddress, senderName, subjectText, customRule, labelRule) {
-    if (labelRule && labelRule.targetSource) return labelRule.targetSource;
-    if (customRule && customRule.sourceType) return customRule.sourceType;
-    const domain = extractRootDomain(emailAddress);
-    if (PERSONAL_DOMAINS.has(domain)) return 'personal';
-
-    const known = findKnownBrand(emailAddress, senderName, subjectText);
-    if (known && known.defaultSource) return known.defaultSource;
-
-    const text = ((emailAddress || '') + ' ' + (senderName || '') + ' ' + (subjectText || '')).toLowerCase();
-    if (/(exam|admit card|hall ticket|registration|application|ibps|ssc|dsssb|rssb|rrb|isro|barc|aai|coal india|indianoil|intelligence bureau|sebi|gate)/.test(text)) {
-      return 'exams';
-    }
-    if (/(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|deploy|auto-confirm|account|statement)/.test(text)) {
-      return 'transactional';
-    }
-    if (/(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|nptel|course|assignment)/.test(text)) {
-      return 'social';
-    }
-    if (/(digest|newsletter|weekly|sale|offer|promo|discount|premium|subscription|launch)/.test(text)) {
-      return 'promotional';
-    }
-    return 'promotional';
   }
 
   function hashColor(str) {
@@ -449,9 +641,49 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     div.className = 'mb-logo-monogram';
     div.style.backgroundColor = bgColor;
     div.style.color = '#FFFFFF';
-    div.style.fontSize = Math.max(9, Math.round(size * 0.42)) + 'px';
+    div.style.fontSize = Math.max(8, Math.round(size * (initials.length > 2 ? 0.34 : 0.42))) + 'px';
     div.textContent = initials;
     return div;
+  }
+
+  function buildIconSvgNode(paths, bgColor, size) {
+    const wrap = document.createElement('div');
+    wrap.className = 'mb-logo-monogram';
+    wrap.style.backgroundColor = bgColor;
+    const iconPx = Math.round(size * 0.56);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', String(iconPx));
+    svg.setAttribute('height', String(iconPx));
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', '#FFFFFF');
+    svg.setAttribute('stroke-width', '2.1');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    paths.forEach((d) => {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    });
+    wrap.appendChild(svg);
+    return wrap;
+  }
+
+  function buildVerifiedDotSvg() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '6');
+    svg.setAttribute('height', '6');
+    svg.setAttribute('viewBox', '0 0 12 12');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', '#FFFFFF');
+    svg.setAttribute('stroke-width', '3');
+    svg.setAttribute('aria-hidden', 'true');
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    poly.setAttribute('points', '2.5 6.5 5 9 9.5 3.5');
+    svg.appendChild(poly);
+    return svg;
   }
 
   function buildKnownBrandNode(brand, size) {
@@ -462,11 +694,12 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     wrap.style.color = brand.fgColor;
 
     if (Array.isArray(brand.svgElements) && brand.svgElements.length > 0) {
-      const iconPx = Math.round(size * 0.78);
+      const iconPx = Math.round(size * 0.8);
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('width', String(iconPx));
       svg.setAttribute('height', String(iconPx));
       svg.setAttribute('viewBox', brand.viewBox || '0 0 24 24');
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       svg.setAttribute('aria-hidden', 'true');
       brand.svgElements.forEach((el) => {
         const node = document.createElementNS('http://www.w3.org/2000/svg', el.tag);
@@ -480,44 +713,12 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
       return wrap;
     }
 
-    if (brand.badgeText) {
-      if (brand.badgeAccentColor) {
-        const topBar = document.createElement('span');
-        topBar.style.position = 'absolute';
-        topBar.style.top = '0';
-        topBar.style.left = '0';
-        topBar.style.right = '0';
-        topBar.style.height = '2.5px';
-        topBar.style.backgroundColor = brand.badgeAccentColor;
-        wrap.appendChild(topBar);
-
-        const bottomBar = document.createElement('span');
-        bottomBar.style.position = 'absolute';
-        bottomBar.style.bottom = '0';
-        bottomBar.style.left = '0';
-        bottomBar.style.right = '0';
-        bottomBar.style.height = '2px';
-        bottomBar.style.backgroundColor = brand.fgColor;
-        wrap.appendChild(bottomBar);
-      }
-
-      const labelSpan = document.createElement('span');
-      const len = brand.badgeText.length;
-      labelSpan.style.fontWeight = '800';
-      labelSpan.style.letterSpacing = '-0.04em';
-      labelSpan.style.lineHeight = '1';
-      labelSpan.style.fontSize = (len >= 4 ? Math.max(6, Math.round(size * 0.27)) : Math.max(7, Math.round(size * 0.34))) + 'px';
-      labelSpan.textContent = brand.badgeText;
-      wrap.appendChild(labelSpan);
-      return wrap;
-    }
-
     const iconPx = Math.round(size * 0.56);
-    const vb = brand.viewBox || '0 0 24 24';
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('width', String(iconPx));
     svg.setAttribute('height', String(iconPx));
-    svg.setAttribute('viewBox', vb);
+    svg.setAttribute('viewBox', brand.viewBox || '0 0 24 24');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svg.setAttribute('aria-hidden', 'true');
 
     if (Array.isArray(brand.svgPaths) && brand.svgPaths.length > 0) {
@@ -541,33 +742,104 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     return wrap;
   }
 
-  function createLogoElement(emailAddress, senderName, subjectText, sourceType, labelRule) {
+  function probeSingleFavicon(url, rejectSmall) {
+    return new Promise((resolve) => {
+      if (!isValidSafeLogoUrl(url)) {
+        resolve(null);
+        return;
+      }
+      let settled = false;
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(ok ? url : null);
+      };
+      const timer = setTimeout(() => finish(false), 3500);
+      img.onload = () => {
+        const w = img.naturalWidth || 0;
+        const h = img.naturalHeight || 0;
+        if (w < 16 || h < 16 || (rejectSmall && w <= 16 && h <= 16)) {
+          finish(false);
+          return;
+        }
+        finish(true);
+      };
+      img.onerror = () => finish(false);
+      img.src = url;
+    });
+  }
+
+  function resolveFaviconCached(domain) {
+    const now = Date.now();
+    const mem = memoryLogoCache.get(domain);
+    if (mem && mem.expiresAt > now) {
+      return Promise.resolve(mem.url);
+    }
+    const stored = persistentLogoCache[domain];
+    if (stored && stored.expiresAt > now) {
+      memoryLogoCache.set(domain, stored);
+      return Promise.resolve(stored.url);
+    }
+    if (inFlightLogoProbes.has(domain)) {
+      return inFlightLogoProbes.get(domain);
+    }
+
+    const promise = (async () => {
+      const encoded = encodeURIComponent(domain);
+      let url = await probeSingleFavicon('https://www.google.com/s2/favicons?domain=' + encoded + '&sz=128', true);
+      if (!url) {
+        url = await probeSingleFavicon('https://icons.duckduckgo.com/ip3/' + encoded + '.ico', false);
+      }
+      const entry = {
+        url: url || null,
+        expiresAt: Date.now() + (url ? SUCCESS_TTL_MS : FAILURE_TTL_MS)
+      };
+      memoryLogoCache.set(domain, entry);
+      persistentLogoCache[domain] = entry;
+      try {
+        chrome.storage.local.set({ [LOGO_CACHE_KEY]: persistentLogoCache });
+      } catch (e) {
+        // Ignore storage write limits
+      }
+      return entry.url;
+    })();
+
+    inFlightLogoProbes.set(domain, promise);
+    promise.finally(() => inFlightLogoProbes.delete(domain));
+    return promise;
+  }
+
+  function createLogoElement(emailAddress, senderName, sourceType, matchedLabels) {
     const domain = extractRootDomain(emailAddress);
     if (!domain) return null;
 
+    const customRule = findCustomRule(emailAddress);
+    const knownBrand = findKnownBrand(emailAddress);
     const isPersonal = PERSONAL_DOMAINS.has(domain);
-    if (isPersonal && currentSettings.personalEmailMode === 'hide') {
+
+    if (isPersonal && !customRule && currentPrefs.personalEmailMode === 'hide') {
       return null;
     }
 
-    const size = Number(currentSettings.size) || 24;
-    const shape = currentSettings.shape || 'rounded';
-    const shapeClass = 'mb-shape-' + shape;
-    const outerClass = 'mb-outer-' + shape;
-    const customRule = findCustomRule(emailAddress, senderName, subjectText);
-    const knownBrand = findKnownBrand(emailAddress, senderName, subjectText);
-    const themed = Boolean(currentSettings.categoryTheming);
-    const categoryColor = (labelRule && labelRule.color) || (currentSettings.categoryColors && currentSettings.categoryColors[sourceType]) || '#2563EB';
-    const tagTitle = (labelRule && labelRule.labelName) || SOURCE_LABELS[sourceType] || 'Mail';
+    const size = Number(currentPrefs.size) || 24;
+    const shape = currentPrefs.shape || 'rounded';
+    const enabledCats = Array.isArray(currentPrefs.enabledCategories) ? currentPrefs.enabledCategories : [];
+    const catAllowed = enabledCats.length === 0 || enabledCats.includes(sourceType);
+    const showRing = Boolean(currentPrefs.categoryTheming && currentPrefs.showLogoRing && catAllowed);
+    const categoryColor = (currentPrefs.categoryColors && currentPrefs.categoryColors[sourceType]) || '#2563EB';
+    const labelStr = matchedLabels.length ? ' · Labels: ' + matchedLabels.map((l) => l.labelName).join(', ') : '';
 
     const wrap = document.createElement('span');
-    wrap.className = 'mb-logo-wrap ' + outerClass;
-    wrap.setAttribute('data-hover', String(Boolean(currentSettings.hoverZoom)));
-    wrap.setAttribute('data-themed', String(themed));
+    wrap.className = 'mb-logo-wrap mb-outer-' + shape;
+    wrap.setAttribute('data-hover', String(Boolean(currentPrefs.hoverZoom)));
+    wrap.setAttribute('data-themed', String(showRing));
     wrap.setAttribute('data-mb-domain', domain);
-    wrap.title = (customRule ? customRule.label : (knownBrand ? knownBrand.name : domain)) + ' · ' + tagTitle;
+    wrap.title = (customRule ? customRule.label : (knownBrand ? knownBrand.name : domain)) + ' · ' + (CATEGORY_LABELS[sourceType] || 'Mail') + labelStr;
 
-    if (themed) {
+    if (showRing) {
       const outerSize = size + 4;
       wrap.style.width = outerSize + 'px';
       wrap.style.height = outerSize + 'px';
@@ -576,33 +848,37 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     }
 
     const box = document.createElement('span');
-    box.className = 'mb-logo-box ' + shapeClass;
-    box.setAttribute('data-border', String(!themed && Boolean(currentSettings.showSubtleBorder)));
+    box.className = 'mb-logo-box mb-shape-' + shape;
+    box.setAttribute('data-border', String(!showRing && Boolean(currentPrefs.showSubtleBorder)));
     box.style.width = size + 'px';
     box.style.height = size + 'px';
 
-    const initials = getInitials(customRule?.label || senderName, domain);
-    const fallbackColor = customRule?.color || (themed && isPersonal ? categoryColor : hashColor(domain));
+    const initials = (customRule && customRule.monogramText) || getInitials((customRule && customRule.label) || senderName, domain);
+    const fallbackColor = (customRule && customRule.color) || (showRing && isPersonal ? categoryColor : hashColor(domain));
 
-    if (customRule && (customRule.logoMode === 'url' || (!customRule.logoMode && customRule.customImageUrl)) && customRule.customImageUrl) {
+    if (customRule && customRule.logoMode === 'upload' && isValidSafeLogoUrl(customRule.uploadedLogoDataUrl)) {
+      const img = document.createElement('img');
+      img.className = 'mb-logo-img';
+      img.alt = customRule.label || senderName || domain;
+      img.src = customRule.uploadedLogoDataUrl;
+      img.onerror = () => {
+        box.textContent = '';
+        box.appendChild(buildMonogramNode(initials, fallbackColor, size));
+      };
+      box.appendChild(img);
+    } else if (customRule && (customRule.logoMode === 'url' || (!customRule.logoMode && customRule.customImageUrl)) && isValidSafeLogoUrl(customRule.customImageUrl)) {
       const img = document.createElement('img');
       img.className = 'mb-logo-img';
       img.alt = customRule.label || senderName || domain;
       img.referrerPolicy = 'no-referrer';
       img.src = customRule.customImageUrl;
       img.onerror = () => {
-        box.innerHTML = '';
+        box.textContent = '';
         box.appendChild(buildMonogramNode(initials, fallbackColor, size));
       };
       box.appendChild(img);
     } else if (customRule && customRule.logoMode === 'icon' && customRule.iconKey && RULE_ICONS[customRule.iconKey]) {
-      const iconWrap = document.createElement('div');
-      iconWrap.className = 'mb-logo-monogram';
-      iconWrap.style.backgroundColor = fallbackColor;
-      const iconPx = Math.round(size * 0.56);
-      const pathTags = RULE_ICONS[customRule.iconKey].map((d) => '<path d="' + d + '"></path>').join('');
-      iconWrap.innerHTML = '<svg width="' + iconPx + '" height="' + iconPx + '" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' + pathTags + '</svg>';
-      box.appendChild(iconWrap);
+      box.appendChild(buildIconSvgNode(RULE_ICONS[customRule.iconKey], fallbackColor, size));
     } else if (customRule && !(customRule.logoMode === 'preset' && knownBrand)) {
       box.appendChild(buildMonogramNode(initials, fallbackColor, size));
     } else if (knownBrand) {
@@ -610,39 +886,29 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     } else if (isPersonal) {
       box.appendChild(buildMonogramNode(initials, fallbackColor, size));
     } else {
-      const img = document.createElement('img');
-      img.className = 'mb-logo-img';
-      img.alt = senderName || domain;
-      img.loading = 'lazy';
-      img.referrerPolicy = 'no-referrer';
-      let stage = 'clearbit';
-      const fallbackToFavicon = () => {
-        if (stage === 'clearbit') {
-          stage = 'favicon';
-          img.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&sz=128';
-        } else {
-          box.innerHTML = '';
-          box.appendChild(buildMonogramNode(initials, fallbackColor, size));
-        }
-      };
-      img.onerror = fallbackToFavicon;
-      img.onload = () => {
-        if (stage === 'favicon' && img.naturalWidth <= 16 && img.naturalHeight <= 16) {
-          box.innerHTML = '';
-          box.appendChild(buildMonogramNode(initials, fallbackColor, size));
-        }
-      };
-      img.src = 'https://logo.clearbit.com/' + encodeURIComponent(domain) + '?size=128';
-      box.appendChild(img);
+      // Show monogram immediately while cached favicon validates asynchronously (zero broken-image flashes)
+      box.appendChild(buildMonogramNode(initials, fallbackColor, size));
+      resolveFaviconCached(domain).then((validUrl) => {
+        if (!validUrl || !box.isConnected) return;
+        const img = document.createElement('img');
+        img.className = 'mb-logo-img';
+        img.alt = senderName || domain;
+        img.referrerPolicy = 'no-referrer';
+        img.src = validUrl;
+        isMutating = true;
+        box.textContent = '';
+        box.appendChild(img);
+        isMutating = false;
+      });
     }
 
     wrap.appendChild(box);
 
-    if (currentSettings.showVerifiedBadge && (VERIFIED_DOMAINS.has(domain) || Boolean(knownBrand?.verified) || Boolean(customRule))) {
+    if (currentPrefs.showVerifiedBadge && (Boolean(knownBrand && knownBrand.verified) || Boolean(customRule))) {
       const badge = document.createElement('span');
       badge.className = 'mb-verified-dot';
-      if (themed) badge.style.backgroundColor = categoryColor;
-      badge.innerHTML = '<svg viewBox="0 0 12 12"><polyline points="2.5 6.5 5 9 9.5 3.5"></polyline></svg>';
+      if (showRing) badge.style.backgroundColor = categoryColor;
+      badge.appendChild(buildVerifiedDotSvg());
       wrap.appendChild(badge);
     }
 
@@ -650,11 +916,8 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
   }
 
   function processRow(row) {
-    if (!currentSettings.enabled) {
-      const existing = row.querySelector('.mb-logo-wrap');
-      if (existing) existing.remove();
-      const existingTag = row.querySelector('.mb-source-tag');
-      if (existingTag) existingTag.remove();
+    if (!currentPrefs.enabled) {
+      row.querySelectorAll('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge').forEach((el) => el.remove());
       row.style.backgroundColor = '';
       return;
     }
@@ -670,126 +933,193 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     const subjectNode = row.querySelector('.bog') || row.querySelector('.y6');
     const subjectText = subjectNode ? subjectNode.textContent : '';
 
-    const customRule = findCustomRule(emailAddress, senderName, subjectText);
+    const customRule = findCustomRule(emailAddress);
     const rowLabels = extractRowLabels(row);
-    const labelRule = findMatchingLabelRule(rowLabels);
-    const sourceType = classifySource(emailAddress, senderName, subjectText, customRule, labelRule);
-    const categoryColor = (labelRule && labelRule.color) || (currentSettings.categoryColors && currentSettings.categoryColors[sourceType]) || '#2563EB';
-    const themed = Boolean(currentSettings.categoryTheming);
+    const matchedLabels = findMatchingLabelRules(rowLabels);
+    const sourceType = classifyCategory(emailAddress, senderName, subjectText, customRule, matchedLabels);
+
+    const enabledCats = Array.isArray(currentPrefs.enabledCategories) ? currentPrefs.enabledCategories : [];
+    const catAllowed = enabledCats.length === 0 || enabledCats.includes(sourceType);
+    const themed = Boolean(currentPrefs.categoryTheming && catAllowed);
+    const categoryColor = (currentPrefs.categoryColors && currentPrefs.categoryColors[sourceType]) || '#2563EB';
 
     const sig = [
       emailAddress,
       sourceType,
-      labelRule ? labelRule.labelName : '',
-      categoryColor,
+      matchedLabels.map((l) => l.labelName + ':' + l.color).join(','),
       themed,
-      currentSettings.shape,
-      currentSettings.size,
-      currentSettings.showVerifiedBadge,
-      currentSettings.showSubtleBorder,
-      currentSettings.hoverZoom,
-      currentSettings.personalEmailMode
+      currentPrefs.showLogoRing,
+      currentPrefs.showRowTint,
+      currentPrefs.showCategoryBadge,
+      categoryColor,
+      currentPrefs.shape,
+      currentPrefs.size,
+      currentPrefs.showVerifiedBadge,
+      currentPrefs.showSubtleBorder,
+      currentPrefs.hoverZoom,
+      currentPrefs.personalEmailMode
     ].join('|');
 
     const existing = senderCell.querySelector('.mb-logo-wrap');
     if (existing && existing.getAttribute('data-mb-sig') === sig) return;
-    if (existing) existing.remove();
 
-    const existingTag = row.querySelector('.mb-source-tag');
-    if (existingTag) existingTag.remove();
+    isMutating = true;
+    try {
+      row.querySelectorAll('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge').forEach((el) => el.remove());
 
-    if (themed) {
-      const isUnread = row.classList.contains('zE');
-      row.style.backgroundColor = hexToRgba(categoryColor, isUnread ? 0.06 : 0.025);
-      if (subjectNode) {
-        const tag = document.createElement('span');
-        tag.className = 'mb-source-tag';
-        tag.style.color = categoryColor;
-        tag.textContent = '· ' + (labelRule ? labelRule.labelName : SOURCE_LABELS[sourceType]);
-        subjectNode.appendChild(tag);
+      if (themed && currentPrefs.showRowTint) {
+        const isUnread = row.classList.contains('zE');
+        row.style.backgroundColor = hexToRgba(categoryColor, isUnread ? 0.055 : 0.02);
+      } else {
+        row.style.backgroundColor = '';
       }
-    } else {
-      row.style.backgroundColor = '';
+
+      if (subjectNode) {
+        // Render ALL matched Gmail label badges independently
+        const visibleLabelBadges = matchedLabels.filter((lr) => lr.showBadge !== false);
+        if (visibleLabelBadges.length > 0) {
+          const labelWrap = document.createElement('span');
+          labelWrap.className = 'mb-label-wrap';
+          visibleLabelBadges.forEach((lr) => {
+            const chip = document.createElement('span');
+            chip.className = 'mb-label-chip';
+            chip.style.color = lr.color;
+            chip.style.backgroundColor = hexToRgba(lr.color, 0.12);
+            chip.textContent = lr.labelName;
+            labelWrap.appendChild(chip);
+          });
+          subjectNode.appendChild(labelWrap);
+        }
+
+        if (themed && currentPrefs.showCategoryBadge) {
+          const badge = document.createElement('span');
+          badge.className = 'mb-category-badge';
+          badge.style.color = categoryColor;
+          badge.textContent = '· ' + (CATEGORY_LABELS[sourceType] || 'Mail');
+          subjectNode.appendChild(badge);
+        }
+      }
+
+      const logoEl = createLogoElement(emailAddress, senderName, sourceType, matchedLabels);
+      if (!logoEl) return;
+      logoEl.setAttribute('data-mb-sig', sig);
+
+      senderCell.classList.add('mb-sender-cell');
+      senderCell.insertBefore(logoEl, senderCell.firstChild);
+    } finally {
+      isMutating = false;
     }
-
-    const logoEl = createLogoElement(emailAddress, senderName, subjectText, sourceType, labelRule);
-    if (!logoEl) return;
-    logoEl.setAttribute('data-mb-sig', sig);
-
-    senderCell.style.display = 'inline-flex';
-    senderCell.style.alignItems = 'center';
-    senderCell.insertBefore(logoEl, senderCell.firstChild);
   }
 
   function processThreadSenders() {
-    if (!currentSettings.enabled) return;
+    if (!currentPrefs.enabled) return;
     const threadLabels = extractThreadLabels();
-    const labelRule = findMatchingLabelRule(threadLabels);
+    const matchedLabels = findMatchingLabelRules(threadLabels);
     const subjectEl = document.querySelector('[role="main"] h2.hP');
     const subjectText = subjectEl ? subjectEl.textContent : '';
 
-    document.querySelectorAll('[role="main"] span.gD[email]').forEach((senderSpan) => {
+    const senderNodes = document.querySelectorAll('[role="main"] span.gD[email], [role="main"] .kv [email], [role="main"] .kQ [email]');
+    senderNodes.forEach((senderSpan) => {
       const emailAddress = senderSpan.getAttribute('email');
       const senderName = senderSpan.getAttribute('name') || senderSpan.textContent || '';
-      const customRule = findCustomRule(emailAddress, senderName, subjectText);
-      const sourceType = classifySource(emailAddress, senderName, subjectText, customRule, labelRule);
-      const categoryColor = (labelRule && labelRule.color) || (currentSettings.categoryColors && currentSettings.categoryColors[sourceType]) || '#2563EB';
-      const sig = 'thread|' + emailAddress + '|' + sourceType + '|' + (labelRule ? labelRule.labelName : '') + '|' + categoryColor;
+      const customRule = findCustomRule(emailAddress);
+      const sourceType = classifyCategory(emailAddress, senderName, subjectText, customRule, matchedLabels);
+      const categoryColor = (currentPrefs.categoryColors && currentPrefs.categoryColors[sourceType]) || '#2563EB';
+      const sig = 'thread|' + emailAddress + '|' + sourceType + '|' + categoryColor + '|' + currentPrefs.shape + '|' + currentPrefs.size;
 
       const parent = senderSpan.parentElement;
       if (!parent) return;
       const existing = parent.querySelector('.mb-logo-wrap');
       if (existing && existing.getAttribute('data-mb-sig') === sig) return;
-      if (existing) existing.remove();
 
-      const logoEl = createLogoElement(emailAddress, senderName, subjectText, sourceType, labelRule);
-      if (!logoEl) return;
-      logoEl.setAttribute('data-mb-sig', sig);
-      parent.insertBefore(logoEl, senderSpan);
+      isMutating = true;
+      try {
+        if (existing) existing.remove();
+        const logoEl = createLogoElement(emailAddress, senderName, sourceType, matchedLabels);
+        if (!logoEl) return;
+        logoEl.setAttribute('data-mb-sig', sig);
+        parent.insertBefore(logoEl, senderSpan);
+      } finally {
+        isMutating = false;
+      }
     });
   }
 
   function scanInbox() {
-    rafScheduled = false;
+    rafId = null;
     const rows = document.querySelectorAll('tr.zA');
     rows.forEach(processRow);
     processThreadSenders();
   }
 
   function scheduleScan() {
-    if (rafScheduled) return;
-    rafScheduled = true;
-    requestAnimationFrame(scanInbox);
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      if (rafId) return;
+      rafId = requestAnimationFrame(scanInbox);
+    }, 80);
+  }
+
+  function isOwnMutation(mutations) {
+    if (isMutating) return true;
+    return mutations.every((m) => {
+      const target = m.target;
+      if (target && target.nodeType === 1 && target.closest && target.closest('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge')) {
+        return true;
+      }
+      return false;
+    });
   }
 
   async function init() {
     try {
-      const stored = await chrome.storage.sync.get('pehchaanSettings');
-      if (stored && stored.pehchaanSettings) {
-        currentSettings = { ...DEFAULT_SETTINGS, ...stored.pehchaanSettings };
+      const syncData = await chrome.storage.sync.get(['pehchaanPrefs', 'pehchaanSettings']);
+      const prefs = syncData.pehchaanPrefs || syncData.pehchaanSettings;
+      if (prefs) currentPrefs = { ...DEFAULT_PREFS, ...prefs };
+
+      const localData = await chrome.storage.local.get(['pehchaanRules', LOGO_CACHE_KEY]);
+      if (localData.pehchaanRules) {
+        currentRules = { ...DEFAULT_RULES, ...localData.pehchaanRules };
+      }
+      if (localData[LOGO_CACHE_KEY] && typeof localData[LOGO_CACHE_KEY] === 'object') {
+        persistentLogoCache = localData[LOGO_CACHE_KEY];
       }
     } catch (e) {
-      // Fallback to default settings
+      // Fallback safely to embedded defaults
     }
 
     scheduleScan();
     window.addEventListener('hashchange', scheduleScan);
 
-    const observer = new MutationObserver(() => {
+    observer = new MutationObserver((mutations) => {
+      if (isOwnMutation(mutations)) return;
       scheduleScan();
     });
 
     observer.observe(document.body, {
       childList: true,
-      subtree: true,
+      subtree: true
     });
 
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'sync' && changes.pehchaanSettings) {
-        currentSettings = { ...DEFAULT_SETTINGS, ...changes.pehchaanSettings.newValue };
-        document.querySelectorAll('.mb-logo-wrap, .mb-source-tag').forEach((el) => el.remove());
+      if (area === 'sync' && (changes.pehchaanPrefs || changes.pehchaanSettings)) {
+        const nextPrefs = (changes.pehchaanPrefs && changes.pehchaanPrefs.newValue) || (changes.pehchaanSettings && changes.pehchaanSettings.newValue);
+        currentPrefs = { ...DEFAULT_PREFS, ...(nextPrefs || {}) };
+        document.querySelectorAll('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge').forEach((el) => el.remove());
         scheduleScan();
       }
+      if (area === 'local' && changes.pehchaanRules) {
+        currentRules = { ...DEFAULT_RULES, ...(changes.pehchaanRules.newValue || {}) };
+        document.querySelectorAll('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge').forEach((el) => el.remove());
+        scheduleScan();
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (observer) observer.disconnect();
+      if (debounceTimer) clearTimeout(debounceTimer);
+      if (rafId) cancelAnimationFrame(rafId);
     });
   }
 
@@ -814,7 +1144,7 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
       <header class="popup-header">
         <div>
           <h1>Pehchaan</h1>
-          <p>Gmail sender logo settings</p>
+          <p>Gmail sender logos &amp; labels</p>
         </div>
         <label class="switch">
           <input type="checkbox" id="toggle-enabled" />
@@ -842,8 +1172,20 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
 
       <section class="toggles">
         <label class="check-row">
-          <span>Source category color themes</span>
+          <span>Category themes (8 groups)</span>
           <input type="checkbox" id="toggle-theming" />
+        </label>
+        <label class="check-row">
+          <span>Category logo rings</span>
+          <input type="checkbox" id="toggle-ring" />
+        </label>
+        <label class="check-row">
+          <span>Inbox row tinting</span>
+          <input type="checkbox" id="toggle-tint" />
+        </label>
+        <label class="check-row">
+          <span>Category badge tags</span>
+          <input type="checkbox" id="toggle-badge" />
         </label>
         <label class="check-row">
           <span>Verified domain indicator</span>
@@ -858,14 +1200,26 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
           <input type="checkbox" id="toggle-hover" />
         </label>
         <label class="check-row">
-          <span>Show monogram for personal email</span>
+          <span>Monogram for personal email</span>
           <input type="checkbox" id="toggle-personal" />
         </label>
       </section>
 
+      <section class="backup-box">
+        <div class="backup-head">
+          <span class="field-label">Rules &amp; labels backup</span>
+          <span class="backup-meta" id="backup-count">0 custom · 0 labels</span>
+        </div>
+        <div class="backup-actions">
+          <button type="button" id="btn-export-json" class="backup-btn">Export JSON</button>
+          <button type="button" id="btn-import-json" class="backup-btn backup-btn-primary">Import JSON</button>
+        </div>
+        <input type="file" id="input-import-json" accept=".json,application/json" hidden />
+      </section>
+
       <footer class="popup-footer">
-        <span id="status-msg">Synced to Gmail tabs</span>
-        <a href="https://aayush-ki-pehchan.vercel.app/" target="_blank" rel="noopener noreferrer" class="dev-link">By Aayush</a>
+        <span id="status-msg">Synced · v1.3.0</span>
+        <a href="https://aayush-ki-pehchan.vercel.app/" target="_blank" rel="noopener noreferrer" class="dev-link">By Aayush Sharma</a>
       </footer>
     </div>
     <script src="popup.js"></script>
@@ -890,7 +1244,7 @@ body {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .popup-header {
@@ -951,22 +1305,22 @@ body {
 .toggles {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 4px;
+  gap: 9px;
+  padding-top: 2px;
 }
 
 .check-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: 12.5px;
   color: #1e293b;
   cursor: pointer;
 }
 
 .check-row input {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   accent-color: #2563eb;
 }
 
@@ -1004,12 +1358,66 @@ body {
   transition: 180ms;
 }
 
-input:checked + .slider {
-  background-color: #2563eb;
+input:checked + .slider { background-color: #2563eb; }
+input:checked + .slider:before { transform: translateX(16px); }
+
+.backup-box {
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
-input:checked + .slider:before {
-  transform: translateX(16px);
+.backup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.backup-head .field-label {
+  margin-bottom: 0;
+}
+
+.backup-meta {
+  font-size: 10.5px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.backup-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.backup-btn {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.backup-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.backup-btn-primary {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.backup-btn-primary:hover {
+  background: #1e293b;
+  border-color: #1e293b;
 }
 
 .popup-footer {
@@ -1020,61 +1428,163 @@ input:checked + .slider:before {
   border-top: 1px solid #e2e8f0;
   font-size: 11px;
   color: #64748b;
+  gap: 8px;
+}
+
+.status-error {
+  color: #b91c1c;
 }
 
 .dev-link {
   color: #475569;
   font-weight: 500;
   text-decoration: none;
+  flex-shrink: 0;
 }
 
-.dev-link:hover {
-  color: #2563eb;
-}
+.dev-link:hover { color: #2563eb; }
 `;
 
-  const popupJs = `const DEFAULT_SETTINGS = ${JSON.stringify(defaultConfigObj, null, 2)};
+  const popupJs = `const DEFAULT_PREFS = ${JSON.stringify(defaultPrefsObj, null, 2)};
+const DEFAULT_RULES = ${JSON.stringify(defaultRulesPayload, null, 2)};
+const VALID_CATEGORIES = ${JSON.stringify(ALL_CATEGORIES)};
+const VALID_LOGO_MODES = ['preset', 'monogram', 'icon', 'url', 'upload'];
+const VALID_ICON_KEYS = ${JSON.stringify(Object.keys(CUSTOM_RULE_ICONS))};
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+const DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+
+function normalizeDomain(raw) {
+  let s = String(raw || '').trim().toLowerCase();
+  if (s.includes('@')) s = s.split('@').pop() || '';
+  s = s.replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split('/')[0].split(':')[0];
+  return s;
+}
+
+function isSafeBackupLogoUrl(url) {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (/^https:\\/\\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+    } catch {
+      return false;
+    }
+  }
+  if (/^data:image\\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed.length <= 180000;
+  }
+  if (/^data:image\\/svg\\+xml/i.test(trimmed)) {
+    if (trimmed.length > 80000) return false;
+    const commaIdx = trimmed.indexOf(',');
+    if (commaIdx === -1) return false;
+    const header = trimmed.slice(0, commaIdx).toLowerCase();
+    const payload = trimmed.slice(commaIdx + 1);
+    let decoded = '';
+    try {
+      decoded = header.includes(';base64') ? atob(payload) : decodeURIComponent(payload);
+    } catch {
+      return false;
+    }
+    const lower = decoded.toLowerCase();
+    return (
+      !lower.includes('<script') &&
+      !lower.includes('javascript:') &&
+      !lower.includes('<foreignobject') &&
+      !/\\bon[a-z]+\\s*=/.test(lower)
+    );
+  }
+  return false;
+}
+
+function sanitizeHex(val, fallback = '#2563EB') {
+  return typeof val === 'string' && HEX_COLOR_RE.test(val.trim()) ? val.trim() : fallback;
+}
+
+function ruleIdentityKey(rule) {
+  return ((rule.senderEmail || '').trim().toLowerCase()) + '::' + ((rule.domain || '').trim().toLowerCase());
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const stored = await chrome.storage.sync.get('pehchaanSettings');
-  let settings = { ...DEFAULT_SETTINGS, ...(stored.pehchaanSettings || {}) };
+  const [storedSync, storedLocal] = await Promise.all([
+    chrome.storage.sync.get(['pehchaanPrefs', 'pehchaanSettings']),
+    chrome.storage.local.get(['pehchaanRules']),
+  ]);
+
+  let prefs = { ...DEFAULT_PREFS, ...(storedSync.pehchaanPrefs || storedSync.pehchaanSettings || {}) };
+  let rulesState = {
+    customRules: Array.isArray(storedLocal.pehchaanRules?.customRules)
+      ? storedLocal.pehchaanRules.customRules
+      : DEFAULT_RULES.customRules,
+    labelRules: Array.isArray(storedLocal.pehchaanRules?.labelRules)
+      ? storedLocal.pehchaanRules.labelRules
+      : DEFAULT_RULES.labelRules,
+  };
 
   const elEnabled = document.getElementById('toggle-enabled');
   const elTheming = document.getElementById('toggle-theming');
+  const elRing = document.getElementById('toggle-ring');
+  const elTint = document.getElementById('toggle-tint');
+  const elBadge = document.getElementById('toggle-badge');
   const elVerified = document.getElementById('toggle-verified');
   const elBorder = document.getElementById('toggle-border');
   const elHover = document.getElementById('toggle-hover');
   const elPersonal = document.getElementById('toggle-personal');
   const statusMsg = document.getElementById('status-msg');
+  const backupCount = document.getElementById('backup-count');
+  const btnExportJson = document.getElementById('btn-export-json');
+  const btnImportJson = document.getElementById('btn-import-json');
+  const inputImportJson = document.getElementById('input-import-json');
 
   const shapeButtons = document.querySelectorAll('#shape-group button');
   const sizeButtons = document.querySelectorAll('#size-group button');
 
+  function setStatus(text, isError = false) {
+    statusMsg.textContent = text;
+    statusMsg.classList.toggle('status-error', isError);
+  }
+
   function syncUI() {
-    elEnabled.checked = Boolean(settings.enabled);
-    elTheming.checked = Boolean(settings.categoryTheming);
-    elVerified.checked = Boolean(settings.showVerifiedBadge);
-    elBorder.checked = Boolean(settings.showSubtleBorder);
-    elHover.checked = Boolean(settings.hoverZoom);
-    elPersonal.checked = settings.personalEmailMode !== 'hide';
+    elEnabled.checked = Boolean(prefs.enabled);
+    elTheming.checked = Boolean(prefs.categoryTheming);
+    elRing.checked = Boolean(prefs.showLogoRing);
+    elTint.checked = Boolean(prefs.showRowTint);
+    elBadge.checked = Boolean(prefs.showCategoryBadge);
+    elVerified.checked = Boolean(prefs.showVerifiedBadge);
+    elBorder.checked = Boolean(prefs.showSubtleBorder);
+    elHover.checked = Boolean(prefs.hoverZoom);
+    elPersonal.checked = prefs.personalEmailMode !== 'hide';
 
     shapeButtons.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.shape === settings.shape);
+      btn.classList.toggle('active', btn.dataset.shape === prefs.shape);
     });
     sizeButtons.forEach((btn) => {
-      btn.classList.toggle('active', Number(btn.dataset.size) === Number(settings.size));
+      btn.classList.toggle('active', Number(btn.dataset.size) === Number(prefs.size));
     });
+
+    const userRuleCount = (rulesState.customRules || []).filter(
+      (r) => !r.isPreset || r.enabled === false || (r.logoMode && r.logoMode !== 'preset')
+    ).length;
+    const labelCount = (rulesState.labelRules || []).length;
+    if (backupCount) {
+      backupCount.textContent = userRuleCount + ' custom · ' + labelCount + ' labels';
+    }
   }
 
   async function save(partial) {
-    settings = { ...settings, ...partial };
+    prefs = { ...prefs, ...partial };
     syncUI();
-    await chrome.storage.sync.set({ pehchaanSettings: settings });
-    statusMsg.textContent = 'Saved · Updated open Gmail tabs';
+    await chrome.storage.sync.set({ pehchaanPrefs: prefs });
+    setStatus('Saved · Updated open Gmail tabs');
   }
 
   elEnabled.addEventListener('change', () => save({ enabled: elEnabled.checked }));
   elTheming.addEventListener('change', () => save({ categoryTheming: elTheming.checked }));
+  elRing.addEventListener('change', () => save({ showLogoRing: elRing.checked }));
+  elTint.addEventListener('change', () => save({ showRowTint: elTint.checked }));
+  elBadge.addEventListener('change', () => save({ showCategoryBadge: elBadge.checked }));
   elVerified.addEventListener('change', () => save({ showVerifiedBadge: elVerified.checked }));
   elBorder.addEventListener('change', () => save({ showSubtleBorder: elBorder.checked }));
   elHover.addEventListener('change', () => save({ hoverZoom: elHover.checked }));
@@ -1090,50 +1600,272 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.addEventListener('click', () => save({ size: Number(btn.dataset.size) }));
   });
 
+  btnExportJson.addEventListener('click', async () => {
+    try {
+      const latest = await chrome.storage.local.get(['pehchaanRules']);
+      const currentRules = Array.isArray(latest.pehchaanRules?.customRules)
+        ? latest.pehchaanRules.customRules
+        : rulesState.customRules;
+      const currentLabels = Array.isArray(latest.pehchaanRules?.labelRules)
+        ? latest.pehchaanRules.labelRules
+        : rulesState.labelRules;
+
+      const userOrModifiedRules = currentRules.filter(
+        (r) => !r.isPreset || r.enabled === false || (r.logoMode && r.logoMode !== 'preset')
+      );
+
+      const payload = {
+        app: 'pehchaan',
+        format: 'pehchaan-rules-backup',
+        schemaVersion: 1,
+        extensionVersion: '1.3.0',
+        exportedAt: new Date().toISOString(),
+        includePresets: false,
+        customRules: userOrModifiedRules,
+        labelRules: currentLabels,
+        categoryColors: prefs.categoryColors || DEFAULT_PREFS.categoryColors,
+        enabledCategories: prefs.enabledCategories || DEFAULT_PREFS.enabledCategories,
+      };
+
+      const json = JSON.stringify(payload, null, 2);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'pehchaan-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      setStatus('Exported ' + userOrModifiedRules.length + ' rules · ' + currentLabels.length + ' labels');
+    } catch {
+      setStatus('Export failed', true);
+    }
+  });
+
+  btnImportJson.addEventListener('click', () => inputImportJson.click());
+
+  inputImportJson.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const raw = await file.text();
+      if (!raw || raw.length > 2000000) {
+        setStatus('File empty or exceeds 2 MB', true);
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setStatus('Invalid backup JSON', true);
+        return;
+      }
+      if (parsed.format && parsed.format !== 'pehchaan-rules-backup') {
+        setStatus('Unrecognized backup format', true);
+        return;
+      }
+      if (!Array.isArray(parsed.customRules) && !Array.isArray(parsed.labelRules)) {
+        setStatus('Missing rules or labels array', true);
+        return;
+      }
+
+      const rawRules = Array.isArray(parsed.customRules) ? parsed.customRules.slice(0, 500) : [];
+      const rawLabels = Array.isArray(parsed.labelRules) ? parsed.labelRules.slice(0, 200) : [];
+
+      const validRules = [];
+      for (let i = 0; i < rawRules.length; i++) {
+        const item = rawRules[i];
+        if (!item || typeof item !== 'object') {
+          setStatus('Invalid rule entry at #' + (i + 1), true);
+          return;
+        }
+        let senderEmail;
+        if (typeof item.senderEmail === 'string' && item.senderEmail.trim()) {
+          const ce = item.senderEmail.trim().toLowerCase();
+          if (!EMAIL_RE.test(ce)) {
+            setStatus('Invalid sender email in rule #' + (i + 1), true);
+            return;
+          }
+          senderEmail = ce;
+        }
+        const domain = normalizeDomain(item.domain || senderEmail || '');
+        if (!domain || !DOMAIN_RE.test(domain)) {
+          setStatus('Invalid domain in rule #' + (i + 1), true);
+          return;
+        }
+        if (item.customImageUrl && !isSafeBackupLogoUrl(item.customImageUrl)) {
+          setStatus('Unsafe logo URL for ' + domain, true);
+          return;
+        }
+        if (item.uploadedLogoDataUrl && !isSafeBackupLogoUrl(item.uploadedLogoDataUrl)) {
+          setStatus('Unsafe uploaded logo for ' + domain, true);
+          return;
+        }
+        const logoMode = VALID_LOGO_MODES.includes(item.logoMode) ? item.logoMode : 'monogram';
+        validRules.push({
+          id: typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 80) : 'rule-import-' + i,
+          ...(senderEmail ? { senderEmail } : {}),
+          domain,
+          label: typeof item.label === 'string' && item.label.trim() ? item.label.trim().slice(0, 80) : domain.split('.')[0],
+          ...(typeof item.monogramText === 'string' && item.monogramText.trim()
+            ? { monogramText: item.monogramText.trim().toUpperCase().slice(0, 4) }
+            : {}),
+          color: sanitizeHex(item.color),
+          logoMode,
+          ...(logoMode === 'icon' && VALID_ICON_KEYS.includes(item.iconKey) ? { iconKey: item.iconKey } : {}),
+          ...(item.customImageUrl ? { customImageUrl: item.customImageUrl.trim() } : {}),
+          ...(item.uploadedLogoDataUrl ? { uploadedLogoDataUrl: item.uploadedLogoDataUrl.trim() } : {}),
+          ...(VALID_CATEGORIES.includes(item.sourceType) ? { sourceType: item.sourceType } : {}),
+          ...(typeof item.gmailLabel === 'string' && item.gmailLabel.trim()
+            ? { gmailLabel: item.gmailLabel.trim().slice(0, 80) }
+            : {}),
+          priority: typeof item.priority === 'number' && Number.isFinite(item.priority)
+            ? Math.max(1, Math.min(100, Math.round(item.priority)))
+            : item.isPreset === true ? 10 : 50,
+          enabled: item.enabled !== false,
+          isPreset: item.isPreset === true,
+        });
+      }
+
+      const validLabels = [];
+      const seenLabelNames = new Set();
+      for (let i = 0; i < rawLabels.length; i++) {
+        const item = rawLabels[i];
+        if (!item || typeof item !== 'object' || typeof item.labelName !== 'string' || !item.labelName.trim()) {
+          setStatus('Invalid label entry at #' + (i + 1), true);
+          return;
+        }
+        const labelName = item.labelName.trim().slice(0, 80);
+        const norm = labelName.toLowerCase();
+        if (seenLabelNames.has(norm)) continue;
+        seenLabelNames.add(norm);
+        validLabels.push({
+          id: typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 80) : 'lbl-import-' + i,
+          labelName,
+          description: typeof item.description === 'string' && item.description.trim()
+            ? item.description.trim().slice(0, 160)
+            : 'Existing Gmail label "' + labelName + '"',
+          color: sanitizeHex(item.color),
+          applyTint: item.applyTint !== false,
+          showBadge: item.showBadge !== false,
+          ...(VALID_CATEGORIES.includes(item.targetSource) ? { targetSource: item.targetSource } : {}),
+          enabled: item.enabled !== false,
+        });
+      }
+
+      const importedKeys = new Set(validRules.map(ruleIdentityKey));
+      const preservedExisting = (rulesState.customRules || []).filter(
+        (existing) => !importedKeys.has(ruleIdentityKey(existing))
+      );
+      const mergedCustom = [
+        ...validRules.filter((r) => !r.isPreset),
+        ...preservedExisting,
+        ...validRules.filter((r) => r.isPreset),
+      ];
+
+      let mergedLabels = rulesState.labelRules || [];
+      if (validLabels.length > 0) {
+        const importedNames = new Set(validLabels.map((l) => l.labelName.trim().toLowerCase()));
+        mergedLabels = [
+          ...mergedLabels.filter((l) => !importedNames.has((l.labelName || '').trim().toLowerCase())),
+          ...validLabels,
+        ];
+      }
+
+      rulesState = { customRules: mergedCustom, labelRules: mergedLabels };
+      await chrome.storage.local.set({ pehchaanRules: rulesState });
+
+      if (parsed.categoryColors && typeof parsed.categoryColors === 'object') {
+        const nextColors = { ...DEFAULT_PREFS.categoryColors, ...(prefs.categoryColors || {}) };
+        VALID_CATEGORIES.forEach((cat) => {
+          if (typeof parsed.categoryColors[cat] === 'string' && HEX_COLOR_RE.test(parsed.categoryColors[cat].trim())) {
+            nextColors[cat] = parsed.categoryColors[cat].trim();
+          }
+        });
+        prefs = { ...prefs, categoryColors: nextColors };
+      }
+      if (Array.isArray(parsed.enabledCategories)) {
+        const nextCats = parsed.enabledCategories.filter((c) => VALID_CATEGORIES.includes(c));
+        if (nextCats.length > 0) {
+          prefs = { ...prefs, enabledCategories: Array.from(new Set(nextCats)) };
+        }
+      }
+      await chrome.storage.sync.set({ pehchaanPrefs: prefs });
+
+      syncUI();
+      setStatus('Imported ' + validRules.length + ' rules · ' + validLabels.length + ' labels');
+    } catch {
+      setStatus('Invalid JSON backup file', true);
+    }
+  });
+
   syncUI();
 });
 `;
 
-  const readmeTxt = `Pehchaan — Gmail Sender Logos & Source Themes Extension
-========================================================
+  const readmeTxt = `Pehchaan (v1.3.0) — Gmail Sender Logos & Label Recognition Extension
+=====================================================================
 
 How to install in Google Chrome, Brave, Arc, or Edge:
-
-1. Unzip this downloaded folder anywhere on your computer (e.g. Desktop/pehchaan-extension).
+1. Unzip this folder anywhere permanent (for example, Documents/pehchaan-extension).
 2. Open Chrome and navigate to: chrome://extensions
-3. Turn ON "Developer mode" using the toggle in the top-right corner.
-4. Click "Load unpacked" in the top-left corner and select the unzipped folder.
-5. Open or refresh https://mail.google.com — sender logos and source category color themes will appear automatically!
-6. Click the Pehchaan extension icon in your Chrome toolbar anytime to adjust logo shape, size, or category theming.
+3. Turn ON "Developer mode" in the top-right corner.
+4. Click "Load unpacked" and select the extracted folder.
+5. Open or reload https://mail.google.com — sender logos, 8 category themes, and existing Gmail labels render immediately.
 
-Developer
----------
-Built by Aayush Sharma — https://aayush-ki-pehchan.vercel.app/
+Key Capabilities:
+- 17 Built-in Indian Institutional Presets: IBPS, SBI, Federal Bank, Bank of Baroda, SSC, DSSSB, RSSB, RRB JE, ISRO, BARC, AAI, Coal India, IndianOil, Intelligence Bureau, SEBI, GATE, NPTEL.
+- Independent Gmail Label Recognition: Reads Aayush ki Mehnat, Nptel, Exam Registrations, and custom labels simultaneously without replacing sender logos.
+- 8 Categories: Exams & Government, Banking, Learning & Education, Website & Projects, Transactional, Social & Development, Promotional, Personal.
+- JSON Rules & Labels Backup: Export and import your user-defined rules, Gmail label settings, and category palette directly from the Studio or the extension popup.
+
+Developer: Aayush Sharma — https://aayush-ki-pehchan.vercel.app/
+`;
+
+  const privacyTxt = `Pehchaan Privacy & Security Policy (v1.3.0)
+==========================================
+
+1. Local-Only Processing
+Pehchaan classifies categories, evaluates rules, and identifies Gmail labels strictly inside your browser. Email bodies, subjects, and personal addresses are NEVER transmitted to external servers.
+
+2. Minimal Permissions Explained
+- storage: Saves visual settings in chrome.storage.sync and custom rules / local uploaded icons / domain favicon cache in chrome.storage.local.
+- https://mail.google.com/*: Allows Pehchaan to display brand logos and label badges inside Gmail rows and message headers.
+- https://www.google.com/* & https://icons.duckduckgo.com/*: Domain-only favicon fallback when a sender domain is not in the offline built-in registry. Only the domain name (e.g. stripe.com) is queried; no user emails or subjects are ever sent.
+
+3. Strict URL & SVG Sanitization
+All external and uploaded logo URLs are validated (https:// or safe image Data URIs without executable scripts) before rendering, and zero unsafe innerHTML injection is used.
+
+Developer: Aayush Sharma — https://aayush-ki-pehchan.vercel.app/
 `;
 
   return [
     {
       path: 'manifest.json',
       language: 'json',
-      description: 'Manifest V3 extension configuration targeting mail.google.com',
+      description: 'Manifest V3 configuration (v1.3.0) targeting mail.google.com',
       content: manifestJson,
     },
     {
       path: 'content.js',
       language: 'javascript',
-      description: 'Gmail DOM observer, source classifier, and color-themed logo injector',
+      description:
+        'Debounced Gmail DOM observer, 17-org domain registry, cached favicon engine, 8-category classifier, and independent multi-label detector',
       content: contentJs,
     },
     {
       path: 'content.css',
       language: 'css',
-      description: 'Sender logo layout, category rings, verified dot, and dark-mode styles',
+      description:
+        'Sender logo layout, category rings, label badges, verified indicator, and dark-mode styles',
       content: contentCss,
     },
     {
       path: 'popup.html',
       language: 'html',
-      description: 'Toolbar popup markup for live settings control',
+      description: 'Toolbar popup markup for live appearance, theme toggles, and JSON backup controls',
       content: popupHtml,
     },
     {
@@ -1145,20 +1877,27 @@ Built by Aayush Sharma — https://aayush-ki-pehchan.vercel.app/
     {
       path: 'popup.js',
       language: 'javascript',
-      description: 'Reads and syncs user preferences via chrome.storage.sync',
+      description: 'Synchronizes preferences via chrome.storage.sync and manages JSON rule/label backup & restore in chrome.storage.local',
       content: popupJs,
     },
     {
       path: 'background.js',
       language: 'javascript',
-      description: 'Service worker initializing default extension settings',
+      description:
+        'Service worker safely initializing and migrating prefs and rules on install/update',
       content: backgroundJs,
     },
     {
       path: 'README.txt',
       language: 'text',
-      description: 'Quick-start unpacked Chrome installation guide',
+      description: 'Unpacked Chrome installation instructions',
       content: readmeTxt,
+    },
+    {
+      path: 'PRIVACY.txt',
+      language: 'text',
+      description: 'Permissions transparency and local-only privacy statement',
+      content: privacyTxt,
     },
   ];
 }

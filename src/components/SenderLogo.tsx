@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import {
   CUSTOM_RULE_ICONS,
@@ -8,16 +8,21 @@ import {
   extractDomainFromEmail,
   findKnownBrand,
   findMatchingCustomRule,
-  findMatchingLabelRule,
+  findMatchingLabelRules,
   getInitials,
   getMonogramStyle,
   hexToRgba,
+  isValidSafeLogoUrl,
 } from '../data/brands';
 import {
   CustomDomainRule,
   EmailSourceType,
   ExtensionConfig,
 } from '../types/extension';
+import {
+  fetchBrandLogosForDomain,
+  getCachedDomainLogo,
+} from '../utils/logoFetcher';
 
 interface SenderLogoProps {
   senderName: string;
@@ -29,8 +34,6 @@ interface SenderLogoProps {
   sizeOverride?: number;
   ruleOverride?: CustomDomainRule;
 }
-
-type AutoLogoStage = 'clearbit' | 'favicon' | 'monogram';
 
 export function SenderLogo({
   senderName,
@@ -44,37 +47,67 @@ export function SenderLogo({
 }: SenderLogoProps) {
   const domain = extractDomainFromEmail(senderEmail);
   const [urlRuleFailed, setUrlRuleFailed] = useState(false);
-  const [autoStage, setAutoStage] = useState<AutoLogoStage>('clearbit');
-  const prevDomainRef = useRef(domain);
+  const [resolvedFaviconUrl, setResolvedFaviconUrl] = useState<string | null>(() => {
+    const cached = getCachedDomainLogo(domain);
+    return cached?.bestCandidate?.url || null;
+  });
 
   const customRule =
-    ruleOverride ??
-    findMatchingCustomRule(senderEmail, config.customRules, senderName, subject);
+    ruleOverride ?? findMatchingCustomRule(senderEmail, config.customRules);
+  const knownBrand = findKnownBrand(senderEmail);
+  const isPersonal = PERSONAL_WEBMAIL_DOMAINS.has(domain);
 
   useEffect(() => {
     setUrlRuleFailed(false);
-  }, [domain, customRule?.customImageUrl, customRule?.logoMode, config.customRules]);
+  }, [
+    domain,
+    customRule?.customImageUrl,
+    customRule?.uploadedLogoDataUrl,
+    customRule?.logoMode,
+    config.customRules,
+  ]);
 
   useEffect(() => {
-    if (prevDomainRef.current !== domain) {
-      prevDomainRef.current = domain;
-      setAutoStage('clearbit');
+    let active = true;
+    const needsFallbackProbe =
+      Boolean(domain) &&
+      domain.includes('.') &&
+      !isPersonal &&
+      !knownBrand &&
+      (!customRule || (customRule.logoMode === 'preset' && !knownBrand));
+
+    if (!needsFallbackProbe) {
+      return;
     }
-  }, [domain]);
+
+    const cached = getCachedDomainLogo(domain);
+    if (cached) {
+      setResolvedFaviconUrl(cached.bestCandidate?.url || null);
+      return;
+    }
+
+    setResolvedFaviconUrl(null);
+    fetchBrandLogosForDomain(domain).then((res) => {
+      if (!active) return;
+      setResolvedFaviconUrl(res.bestCandidate?.url || null);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [domain, isPersonal, knownBrand, customRule]);
 
   if (!config.enabled || !config.showExtensionLogos || !domain) {
     return null;
   }
 
-  const isPersonal = PERSONAL_WEBMAIL_DOMAINS.has(domain);
   if (isPersonal && !customRule && config.personalEmailMode === 'hide') {
     return null;
   }
 
-  const labelMatch = findMatchingLabelRule(labels, config.labelRules);
+  // Sender identity & category are resolved strictly from sender/rule/intent — independent from Gmail labels
   const resolvedSource =
     customRule?.sourceType ??
-    labelMatch?.targetSource ??
     sourceType ??
     classifyEmailSource(
       senderEmail,
@@ -84,12 +117,12 @@ export function SenderLogo({
       config.labelRules,
       senderName
     );
-  const categoryColor = labelMatch
-    ? labelMatch.color
-    : config.categoryColors[resolvedSource];
-  const categoryLabel = labelMatch
-    ? labelMatch.labelName
-    : SOURCE_CATEGORY_META[resolvedSource].label;
+
+  const isCategoryEnabled = config.enabledCategories.includes(resolvedSource);
+  const showRing = config.categoryTheming && config.showLogoRing && isCategoryEnabled;
+  const categoryColor = config.categoryColors[resolvedSource];
+  const categoryLabel = SOURCE_CATEGORY_META[resolvedSource].label;
+  const labelMatches = findMatchingLabelRules(labels, config.labelRules);
 
   const size = sizeOverride ?? config.size;
   const radiusClass =
@@ -106,18 +139,20 @@ export function SenderLogo({
       ? 'rounded-[8px]'
       : 'rounded-[3px]';
 
-  const knownBrand = findKnownBrand(senderEmail, senderName, subject);
-  const initials = getInitials(customRule?.label || senderName, domain);
+  const initials =
+    customRule?.monogramText?.trim().slice(0, 3).toUpperCase() ||
+    getInitials(customRule?.label || senderName, domain);
+
   const fallbackStyle = customRule
-    ? { bg: customRule.color, fg: '#FFFFFF' }
-    : config.categoryTheming && isPersonal
+    ? { bg: customRule.color || '#2563EB', fg: '#FFFFFF' }
+    : showRing && isPersonal
     ? { bg: categoryColor, fg: '#FFFFFF' }
     : getMonogramStyle(domain);
 
   const isVerified = Boolean(knownBrand?.verified || customRule);
 
   const borderClass =
-    !config.categoryTheming && config.showSubtleBorder
+    !showRing && config.showSubtleBorder
       ? config.gmailTheme === 'dark'
         ? 'border border-white/15'
         : 'border border-slate-900/12'
@@ -128,12 +163,29 @@ export function SenderLogo({
     : '';
 
   const renderInner = () => {
-    // 1. Custom rule with explicit Image URL
+    // 1. User-uploaded logo image (validated Data URI, aspect ratio preserved)
+    if (
+      customRule &&
+      customRule.logoMode === 'upload' &&
+      isValidSafeLogoUrl(customRule.uploadedLogoDataUrl) &&
+      !urlRuleFailed
+    ) {
+      return (
+        <img
+          src={customRule.uploadedLogoDataUrl}
+          alt={`${customRule.label || senderName} logo`}
+          onError={() => setUrlRuleFailed(true)}
+          className="h-full w-full object-contain bg-white p-[1.5px]"
+        />
+      );
+    }
+
+    // 2. Explicit External Image URL (validated HTTPS, aspect ratio preserved)
     if (
       customRule &&
       (customRule.logoMode === 'url' ||
         (!customRule.logoMode && customRule.customImageUrl)) &&
-      customRule.customImageUrl &&
+      isValidSafeLogoUrl(customRule.customImageUrl) &&
       !urlRuleFailed
     ) {
       return (
@@ -142,48 +194,54 @@ export function SenderLogo({
           alt={`${customRule.label || senderName} logo`}
           referrerPolicy="no-referrer"
           onError={() => setUrlRuleFailed(true)}
-          className="h-full w-full object-contain bg-white"
+          className="h-full w-full object-contain bg-white p-[1.5px]"
         />
       );
     }
 
-    // 2. Custom rule with built-in vector icon glyph
+    // 3. Built-in vector icon glyph
     if (customRule && customRule.logoMode === 'icon' && customRule.iconKey) {
       const iconDef = CUSTOM_RULE_ICONS[customRule.iconKey];
-      const iconPx = Math.round(size * 0.56);
-      return (
-        <span
-          className="flex h-full w-full items-center justify-center"
-          style={{ backgroundColor: customRule.color }}
-        >
-          <svg
-            width={iconPx}
-            height={iconPx}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+      if (iconDef) {
+        const iconPx = Math.round(size * 0.56);
+        return (
+          <span
+            className="flex h-full w-full items-center justify-center"
+            style={{ backgroundColor: customRule.color || '#2563EB' }}
           >
-            {iconDef.paths.map((d, idx) => (
-              <path key={idx} d={d} />
-            ))}
-          </svg>
-        </span>
-      );
+            <svg
+              width={iconPx}
+              height={iconPx}
+              viewBox="0 0 24 24"
+              preserveAspectRatio="xMidYMid meet"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {iconDef.paths.map((d, idx) => (
+                <path key={idx} d={d} />
+              ))}
+            </svg>
+          </span>
+        );
+      }
     }
 
-    // 3. Custom rule monogram badge (skip when logoMode === 'preset' and official brand emblem exists)
+    // 4. Custom monogram badge (skipped if logoMode === 'preset' and official brand emblem exists)
     if (customRule && !(customRule.logoMode === 'preset' && knownBrand)) {
       return (
         <span
           className="flex h-full w-full items-center justify-center font-bold tracking-tight"
           style={{
-            backgroundColor: customRule.color,
+            backgroundColor: customRule.color || '#2563EB',
             color: '#FFFFFF',
-            fontSize: `${Math.max(9, Math.round(size * 0.42))}px`,
+            fontSize: `${Math.max(
+              8,
+              Math.round(size * (initials.length > 2 ? 0.34 : 0.42))
+            )}px`,
           }}
         >
           {initials}
@@ -191,10 +249,10 @@ export function SenderLogo({
       );
     }
 
-    // 4. Built-in known brand emblem (multi-color vector emblem, institutional badge, or single-path SVG)
+    // 5. Verified Institutional & Brand Vector Registry
     if (knownBrand) {
       if (knownBrand.svgElements && knownBrand.svgElements.length > 0) {
-        const iconPx = Math.round(size * 0.78);
+        const iconPx = Math.round(size * 0.8);
         return (
           <span
             className="flex h-full w-full items-center justify-center"
@@ -204,6 +262,7 @@ export function SenderLogo({
               width={iconPx}
               height={iconPx}
               viewBox={knownBrand.viewBox || '0 0 24 24'}
+              preserveAspectRatio="xMidYMid meet"
               aria-hidden="true"
             >
               {knownBrand.svgElements.map((el, idx) => {
@@ -223,38 +282,6 @@ export function SenderLogo({
         );
       }
 
-      if (knownBrand.badgeText) {
-        const len = knownBrand.badgeText.length;
-        const badgeFontPx =
-          len >= 4
-            ? Math.max(6, Math.round(size * 0.27))
-            : Math.max(7, Math.round(size * 0.34));
-        return (
-          <span
-            className="relative flex h-full w-full items-center justify-center font-extrabold tracking-tighter leading-none"
-            style={{
-              backgroundColor: knownBrand.bgColor,
-              color: knownBrand.fgColor,
-              fontSize: `${badgeFontPx}px`,
-            }}
-          >
-            {knownBrand.badgeAccentColor && (
-              <span
-                className="absolute inset-x-0 top-0 h-[2.5px]"
-                style={{ backgroundColor: knownBrand.badgeAccentColor }}
-              />
-            )}
-            <span className="relative z-10">{knownBrand.badgeText}</span>
-            {knownBrand.badgeAccentColor && (
-              <span
-                className="absolute inset-x-0 bottom-0 h-[2px]"
-                style={{ backgroundColor: knownBrand.fgColor }}
-              />
-            )}
-          </span>
-        );
-      }
-
       const iconPx = Math.round(size * 0.56);
       if (knownBrand.svgPaths && knownBrand.svgPaths.length > 0) {
         return (
@@ -266,6 +293,7 @@ export function SenderLogo({
               width={iconPx}
               height={iconPx}
               viewBox={knownBrand.viewBox || '0 0 24 24'}
+              preserveAspectRatio="xMidYMid meet"
               fill="none"
               stroke={knownBrand.fgColor}
               strokeWidth="1.9"
@@ -290,6 +318,7 @@ export function SenderLogo({
             width={iconPx}
             height={iconPx}
             viewBox={knownBrand.viewBox || '0 0 24 24'}
+            preserveAspectRatio="xMidYMid meet"
             fill={knownBrand.fgColor}
             aria-hidden="true"
           >
@@ -299,52 +328,30 @@ export function SenderLogo({
       );
     }
 
-    // 5. Automated Clearbit -> Google S2 Favicon cascade for corporate domains
-    if (!isPersonal && autoStage === 'clearbit') {
+    // 6. Validated & Cached Favicon Fallback (never renders broken image frames)
+    if (!isPersonal && resolvedFaviconUrl && !urlRuleFailed) {
       return (
         <img
-          src={`https://logo.clearbit.com/${encodeURIComponent(domain)}?size=128`}
-          alt={`${senderName} logo`}
+          src={resolvedFaviconUrl}
+          alt={`${senderName || domain} icon`}
           referrerPolicy="no-referrer"
-          onError={() => setAutoStage('favicon')}
-          onLoad={(e) => {
-            if (e.currentTarget.naturalWidth === 0) {
-              setAutoStage('favicon');
-            }
-          }}
+          onError={() => setUrlRuleFailed(true)}
           className="h-full w-full object-contain bg-white p-[2px]"
         />
       );
     }
 
-    if (!isPersonal && autoStage === 'favicon') {
-      return (
-        <img
-          src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(
-            domain
-          )}&sz=128`}
-          alt={`${senderName} logo`}
-          referrerPolicy="no-referrer"
-          onError={() => setAutoStage('monogram')}
-          onLoad={(e) => {
-            const img = e.currentTarget;
-            if (img.naturalWidth <= 16 && img.naturalHeight <= 16) {
-              setAutoStage('monogram');
-            }
-          }}
-          className="h-full w-full object-contain bg-white p-[2px]"
-        />
-      );
-    }
-
-    // 6. Deterministic monogram fallback
+    // 7. Deterministic monogram fallback
     return (
       <span
         className="flex h-full w-full items-center justify-center font-bold tracking-tight"
         style={{
           backgroundColor: fallbackStyle.bg,
           color: fallbackStyle.fg,
-          fontSize: `${Math.max(9, Math.round(size * 0.42))}px`,
+          fontSize: `${Math.max(
+            8,
+            Math.round(size * (initials.length > 2 ? 0.34 : 0.42))
+          )}px`,
         }}
       >
         {initials}
@@ -352,7 +359,11 @@ export function SenderLogo({
     );
   };
 
-  const wrapperSize = config.categoryTheming ? size + 4 : size;
+  const wrapperSize = showRing ? size + 4 : size;
+  const labelText =
+    labelMatches.length > 0
+      ? ` · Labels: ${labelMatches.map((l) => l.labelName).join(', ')}`
+      : '';
 
   return (
     <span
@@ -360,15 +371,15 @@ export function SenderLogo({
       style={{
         width: `${wrapperSize}px`,
         height: `${wrapperSize}px`,
-        padding: config.categoryTheming ? '2px' : '0px',
-        backgroundColor: config.categoryTheming
+        padding: showRing ? '2px' : '0px',
+        backgroundColor: showRing
           ? hexToRgba(categoryColor, config.gmailTheme === 'dark' ? 0.22 : 0.14)
           : 'transparent',
-        boxShadow: config.categoryTheming
+        boxShadow: showRing
           ? `inset 0 0 0 1.5px ${categoryColor}`
           : undefined,
       }}
-      title={`${customRule?.label || knownBrand?.name || senderName} · ${domain} · ${categoryLabel}`}
+      title={`${customRule?.label || knownBrand?.name || senderName} · ${domain} · ${categoryLabel}${labelText}`}
     >
       <span
         className={`inline-flex h-full w-full items-center justify-center overflow-hidden ${radiusClass} ${borderClass}`}
@@ -384,7 +395,7 @@ export function SenderLogo({
               : 'ring-[1.5px] ring-white'
           }`}
           style={{
-            backgroundColor: config.categoryTheming ? categoryColor : '#2563EB',
+            backgroundColor: showRing ? categoryColor : '#2563EB',
           }}
           aria-label="Verified domain"
         >

@@ -19,6 +19,9 @@ import {
   LayoutGrid,
   List,
   GraduationCap,
+  Landmark,
+  BookOpen,
+  Globe,
   Tag,
 } from 'lucide-react';
 import {
@@ -28,9 +31,11 @@ import {
   MockEmail,
 } from '../types/extension';
 import {
+  ALL_CATEGORIES,
   SOURCE_CATEGORY_META,
+  doesLabelMatchRuleName,
   extractDomainFromEmail,
-  findMatchingLabelRule,
+  findMatchingLabelRules,
   hexToRgba,
   resolveEmailSource,
 } from '../data/brands';
@@ -56,21 +61,22 @@ const PRESET_SENDERS: {
   name: string;
   email: string;
   subject: string;
-  source: EmailSourceType;
+  source?: EmailSourceType | 'auto';
   labels?: string[];
 }[] = [
   {
-    name: 'IBPS',
-    email: 'noreply@ibps.in',
-    subject: 'IBPS RRB Officer Scale-I: Admit Card Download Link',
-    source: 'exams',
+    name: 'SBI Exam',
+    email: 'crpd@sbi.co.in',
+    subject: 'SBI PO Recruitment: Preliminary Admit Card Live',
+    source: 'banking',
     labels: ['Exam Registrations'],
   },
   {
-    name: 'SBI',
-    email: 'alerts@sbi.co.in',
-    subject: 'SBI Recruitment / Account Alert Notification',
-    source: 'transactional',
+    name: 'IBPS',
+    email: 'noreply@ibps.in',
+    subject: 'IBPS CRP RRB Officer Scale-I: Admit Card',
+    source: 'exams',
+    labels: ['Exam Registrations'],
   },
   {
     name: 'SSC',
@@ -104,8 +110,8 @@ const PRESET_SENDERS: {
     name: 'NPTEL',
     email: 'onlinecourses@nptel.ac.in',
     subject: 'NPTEL Hall Ticket Released for Registered Course',
-    source: 'social',
-    labels: ['Nptel'],
+    source: 'learning',
+    labels: ['Nptel', 'Exam Registrations'],
   },
   {
     name: 'GATE',
@@ -118,17 +124,9 @@ const PRESET_SENDERS: {
     name: 'Vercel',
     email: 'ship@vercel.com',
     subject: 'Deployment live on https://aayush-ki-pehchan.vercel.app/',
-    source: 'transactional',
+    source: 'website',
     labels: ['Aayush ki Mehnat'],
   },
-];
-
-const SOURCE_ORDER: EmailSourceType[] = [
-  'exams',
-  'transactional',
-  'social',
-  'promotional',
-  'personal',
 ];
 
 function SourceIcon({
@@ -142,6 +140,12 @@ function SourceIcon({
   switch (type) {
     case 'exams':
       return <GraduationCap {...props} />;
+    case 'banking':
+      return <Landmark {...props} />;
+    case 'learning':
+      return <BookOpen {...props} />;
+    case 'website':
+      return <Globe {...props} />;
     case 'transactional':
       return <Receipt {...props} />;
     case 'social':
@@ -174,7 +178,7 @@ export function GmailPreview({
   const [newSourceOverride, setNewSourceOverride] = useState<
     EmailSourceType | 'auto'
   >('auto');
-  const [newLabel, setNewLabel] = useState('');
+  const [selectedTestLabels, setSelectedTestLabels] = useState<string[]>([]);
   const [showComposerBar, setShowComposerBar] = useState(false);
 
   const isDark = config.gmailTheme === 'dark';
@@ -184,12 +188,15 @@ export function GmailPreview({
 
   const filteredEmails = emails.filter((email) => {
     const effectiveSource = getEffectiveSource(email);
+    const matchesCategoryVisibility =
+      activeFilter !== 'all' ||
+      config.enabledCategories.includes(effectiveSource);
     const matchesFilter =
       activeFilter === 'all' || effectiveSource === activeFilter;
     const matchesLabel =
       !activeLabel ||
-      (email.labels || []).some(
-        (l) => l.trim().toLowerCase() === activeLabel.trim().toLowerCase()
+      (email.labels || []).some((l) =>
+        doesLabelMatchRuleName(l, activeLabel)
       );
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
@@ -200,7 +207,12 @@ export function GmailPreview({
       email.snippet.toLowerCase().includes(q) ||
       (email.labels || []).some((l) => l.toLowerCase().includes(q)) ||
       SOURCE_CATEGORY_META[effectiveSource].label.toLowerCase().includes(q);
-    return matchesFilter && matchesLabel && matchesQuery;
+    return (
+      matchesCategoryVisibility &&
+      matchesFilter &&
+      matchesLabel &&
+      matchesQuery
+    );
   });
 
   const openEmail = emails.find((e) => e.id === openEmailId) || null;
@@ -212,6 +224,14 @@ export function GmailPreview({
       else next.add(id);
       return next;
     });
+  };
+
+  const toggleTestLabel = (labelName: string) => {
+    setSelectedTestLabels((prev) =>
+      prev.includes(labelName)
+        ? prev.filter((l) => l !== labelName)
+        : [...prev, labelName]
+    );
   };
 
   const handleSimulateSubmit = (e: FormEvent) => {
@@ -234,13 +254,13 @@ export function GmailPreview({
       trimmedEmail,
       derivedSubject,
       newSourceOverride,
-      newLabel ? [newLabel] : []
+      selectedTestLabels
     );
     setNewSenderEmail('');
     setNewSenderName('');
     setNewSubject('');
     setNewSourceOverride('auto');
-    setNewLabel('');
+    setSelectedTestLabels([]);
     setShowComposerBar(false);
     setActiveFilter('all');
     setActiveLabel(null);
@@ -258,38 +278,46 @@ export function GmailPreview({
 
   const countByLabel = (labelName: string) =>
     emails.filter((e) =>
-      (e.labels || []).some(
-        (l) => l.trim().toLowerCase() === labelName.trim().toLowerCase()
-      )
+      (e.labels || []).some((l) => doesLabelMatchRuleName(l, labelName))
     ).length;
 
   const renderEmailRow = (email: MockEmail, groupedMode = false) => {
     const isSelected = selectedIds.has(email.id);
     const effectiveSource = getEffectiveSource(email);
-    const labelMatch = findMatchingLabelRule(email.labels, config.labelRules);
-    const catColor = labelMatch
-      ? labelMatch.color
-      : config.categoryColors[effectiveSource];
-    const catLabel = SOURCE_CATEGORY_META[effectiveSource].label;
-    const themed = config.categoryTheming && config.showExtensionLogos && config.enabled;
+    const isCategoryVisible = config.enabledCategories.includes(effectiveSource);
+    const matchedLabels = findMatchingLabelRules(email.labels, config.labelRules);
+    const catColor = config.categoryColors[effectiveSource];
+    const catLabel = SOURCE_CATEGORY_META[effectiveSource].shortLabel;
+    const themed =
+      config.categoryTheming &&
+      config.showExtensionLogos &&
+      config.enabled &&
+      isCategoryVisible;
 
-    const rowBgStyle = themed
-      ? {
-          backgroundColor: email.unread
-            ? hexToRgba(catColor, isDark ? 0.11 : 0.055)
-            : hexToRgba(catColor, isDark ? 0.04 : 0.02),
-        }
-      : undefined;
+    const tintedLabel = matchedLabels.find((l) => l.applyTint !== false);
 
-    const fallbackRowClass = !themed
-      ? email.unread
-        ? isDark
-          ? 'bg-[#202026]'
-          : 'bg-white'
-        : isDark
-        ? 'bg-[#17171B]'
-        : 'bg-[#F8FAFC]'
-      : '';
+    const rowBgStyle =
+      themed && config.showRowTint
+        ? {
+            backgroundColor: hexToRgba(
+              catColor,
+              email.unread ? (isDark ? 0.11 : 0.05) : isDark ? 0.04 : 0.02
+            ),
+          }
+        : undefined;
+
+    const fallbackRowClass =
+      !themed || !config.showRowTint
+        ? email.unread
+          ? isDark
+            ? 'bg-[#202026]'
+            : 'bg-white'
+          : isDark
+          ? 'bg-[#17171B]'
+          : 'bg-[#F8FAFC]'
+        : '';
+
+    const rawLabels = email.labels || [];
 
     return (
       <div
@@ -350,7 +378,7 @@ export function GmailPreview({
           </span>
         </div>
 
-        {/* Subject + Gmail Label & Source Metadata + Snippet */}
+        {/* Subject + Independent Gmail Labels + Optional Category Badge + Snippet */}
         <div className="flex flex-1 items-baseline gap-1.5 min-w-0">
           <span
             className={`truncate ${
@@ -359,23 +387,48 @@ export function GmailPreview({
           >
             {email.subject}
           </span>
-          {email.labels && email.labels.length > 0 && (
-            <span
-              className="hidden sm:inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold"
-              style={{ color: themed ? catColor : isDark ? '#94A3B8' : '#475569' }}
-            >
-              <Tag className="h-2.5 w-2.5 shrink-0 self-center" />
-              {email.labels[0]}
-            </span>
-          )}
-          {!groupedMode && themed && !(email.labels && email.labels.length > 0) && (
+
+          {/* Render ALL recognized or preserved native Gmail labels independently */}
+          {rawLabels.map((lblName) => {
+            const rule = matchedLabels.find((m) =>
+              doesLabelMatchRuleName(lblName, m.labelName)
+            );
+            if (rule && rule.showBadge === false) return null;
+            const badgeColor = rule
+              ? rule.color
+              : isDark
+              ? '#94A3B8'
+              : '#475569';
+            return (
+              <span
+                key={lblName}
+                className="hidden sm:inline-flex items-center gap-1 shrink-0 rounded-[4px] px-1.5 py-[1px] text-[10.5px] font-semibold leading-tight"
+                style={{
+                  color: badgeColor,
+                  backgroundColor: hexToRgba(
+                    badgeColor,
+                    isDark ? 0.18 : 0.09
+                  ),
+                }}
+                title={`Gmail label: ${lblName}`}
+              >
+                <Tag className="h-2.5 w-2.5 shrink-0" />
+                {lblName}
+              </span>
+            );
+          })}
+
+          {!groupedMode && themed && config.showCategoryBadge && (
             <span
               className="hidden sm:inline shrink-0 text-[11px] font-medium"
-              style={{ color: catColor }}
+              style={{
+                color: tintedLabel ? catColor : catColor,
+              }}
             >
               · {catLabel}
             </span>
           )}
+
           <span className="hidden lg:inline truncate text-xs opacity-55">
             — {email.snippet}
           </span>
@@ -497,10 +550,10 @@ export function GmailPreview({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Simulate incoming email
+                  Simulate incoming email &amp; multi-label state
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Test live domain logo lookup, automatic source classification, and color theming.
+                  Test domain logo verification, category assignment, and existing Gmail label combinations.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -513,7 +566,7 @@ export function GmailPreview({
                         preset.name,
                         preset.email,
                         preset.subject,
-                        preset.source,
+                        preset.source || 'auto',
                         preset.labels || []
                       );
                       setShowComposerBar(false);
@@ -530,17 +583,17 @@ export function GmailPreview({
               <input
                 type="email"
                 required
-                placeholder="sender@ibps.in"
+                placeholder="sender@sbi.co.in"
                 value={newSenderEmail}
                 onChange={(e) => setNewSenderEmail(e.target.value)}
-                className="sm:col-span-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="sm:col-span-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
               <input
                 type="text"
                 placeholder="Sender name (optional)"
                 value={newSenderName}
                 onChange={(e) => setNewSenderName(e.target.value)}
-                className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="sm:col-span-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
               <input
                 type="text"
@@ -550,40 +603,57 @@ export function GmailPreview({
                 className="sm:col-span-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
               <select
-                value={newLabel}
-                onChange={(e) => setNewLabel(e.target.value)}
-                aria-label="Gmail label"
-                className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
-              >
-                <option value="">No Gmail label</option>
-                {config.labelRules.map((lr) => (
-                  <option key={lr.id} value={lr.labelName}>
-                    {lr.labelName}
-                  </option>
-                ))}
-              </select>
-              <select
                 value={newSourceOverride}
                 onChange={(e) =>
                   setNewSourceOverride(
                     e.target.value as EmailSourceType | 'auto'
                   )
                 }
-                aria-label="Source category"
-                className="sm:col-span-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+                aria-label="Category"
+                className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
               >
-                <option value="auto">Auto</option>
-                <option value="exams">Exams</option>
-                <option value="transactional">Bank/Tx</option>
-                <option value="social">Social</option>
-                <option value="promotional">Promo</option>
-                <option value="personal">Personal</option>
+                <option value="auto">Auto category</option>
+                {ALL_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {SOURCE_CATEGORY_META[cat].shortLabel}
+                  </option>
+                ))}
               </select>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-slate-600">
+                  Attach existing Gmail labels:
+                </span>
+                {config.labelRules.map((lr) => {
+                  const active = selectedTestLabels.includes(lr.labelName);
+                  return (
+                    <button
+                      key={lr.id}
+                      type="button"
+                      onClick={() => toggleTestLabel(lr.labelName)}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
+                        active
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Tag
+                        className="h-3 w-3"
+                        style={{ color: active ? '#FFFFFF' : lr.color }}
+                      />
+                      {lr.labelName}
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="submit"
-                className="sm:col-span-1 whitespace-nowrap rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 transition-colors"
+                className="whitespace-nowrap rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700 transition-colors"
               >
-                Send
+                Simulate Mail
               </button>
             </div>
           </div>
@@ -601,13 +671,18 @@ export function GmailPreview({
         {/* Gmail Search Header */}
         <div
           className={`flex items-center justify-between gap-4 border-b px-4 py-2.5 ${
-            isDark ? 'border-zinc-800 bg-[#18181B]' : 'border-slate-200/80 bg-[#F6F8FC]'
+            isDark
+              ? 'border-zinc-800 bg-[#18181B]'
+              : 'border-slate-200/80 bg-[#F6F8FC]'
           }`}
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="flex items-center gap-2 shrink-0">
               <svg width="22" height="16" viewBox="0 0 24 18" aria-hidden="true">
-                <path fill="#EA4335" d="M2 18h3V9l7 5 7-5v9h3V3.5C22 1.6 19.8.5 18.2 1.7L12 6.3 5.8 1.7C4.2.5 2 1.6 2 3.5V18z" />
+                <path
+                  fill="#EA4335"
+                  d="M2 18h3V9l7 5 7-5v9h3V3.5C22 1.6 19.8.5 18.2 1.7L12 6.3 5.8 1.7C4.2.5 2 1.6 2 3.5V18z"
+                />
                 <path fill="#4285F4" d="M2 18h3V9L2 6.8V18z" />
                 <path fill="#34A853" d="M19 18h3V6.8L19 9v9z" />
               </svg>
@@ -628,27 +703,33 @@ export function GmailPreview({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search mail, domain, or source type"
+                placeholder="Search sender, domain, Gmail label, or category"
                 className="w-full bg-transparent text-xs focus:outline-none placeholder:opacity-65"
               />
             </div>
           </div>
 
           <div className="hidden sm:flex items-center gap-3 text-xs opacity-70 tabular-nums shrink-0">
+            {activeLabel && (
+              <>
+                <span className="font-mono text-[11px]">
+                  #label/{encodeURIComponent(activeLabel)}
+                </span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             <span>{filteredEmails.length} conversations</span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {config.categoryTheming ? 'Category themes on' : 'Neutral theme'}
-            </span>
           </div>
         </div>
 
         {/* Gmail Body: Compact Rail + Inbox List or Reader */}
-        <div className="flex min-h-[560px]">
+        <div className="flex min-h-[580px]">
           {/* Left Gmail Rail */}
           <aside
-            className={`hidden md:flex w-48 shrink-0 flex-col gap-1 border-r p-3 ${
-              isDark ? 'border-zinc-800 bg-[#141417]' : 'border-slate-200/70 bg-[#F6F8FC]'
+            className={`hidden md:flex w-52 shrink-0 flex-col gap-1 border-r p-3 ${
+              isDark
+                ? 'border-zinc-800 bg-[#141417]'
+                : 'border-slate-200/70 bg-[#F6F8FC]'
             }`}
           >
             <button
@@ -670,19 +751,20 @@ export function GmailPreview({
             >
               <span className="flex items-center gap-2">
                 <Inbox className="h-3.5 w-3.5" />
-                All Sources
+                Inbox
               </span>
               <span className="tabular-nums font-semibold">
                 {unreadCountBySource('all')}
               </span>
             </button>
 
-            <div className="my-1.5 px-3 text-[11px] font-medium opacity-50">
-              Source groups
+            <div className="mt-2 mb-1 px-3 text-[11px] font-medium opacity-50">
+              Categories
             </div>
 
-            {SOURCE_ORDER.map((source) => {
-              const active = activeFilter === source && !activeLabel && !openEmailId;
+            {ALL_CATEGORIES.map((source) => {
+              const active =
+                activeFilter === source && !activeLabel && !openEmailId;
               const catColor = config.categoryColors[source];
               const unread = unreadCountBySource(source);
               const total = countBySource(source);
@@ -707,7 +789,7 @@ export function GmailPreview({
                         }
                       : undefined
                   }
-                  className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? ''
                       : isDark
@@ -718,7 +800,7 @@ export function GmailPreview({
                   <span className="flex items-center gap-2 min-w-0">
                     <SourceIcon type={source} color={catColor} />
                     <span className="truncate">
-                      {SOURCE_CATEGORY_META[source].label}
+                      {SOURCE_CATEGORY_META[source].shortLabel}
                     </span>
                   </span>
                   <span className="tabular-nums opacity-75">
@@ -731,7 +813,7 @@ export function GmailPreview({
             {config.labelRules.length > 0 && (
               <>
                 <div className="mt-3 mb-1 px-3 text-[11px] font-medium opacity-50">
-                  Gmail labels
+                  Existing Gmail labels
                 </div>
 
                 {config.labelRules.map((lr) => {
@@ -760,7 +842,7 @@ export function GmailPreview({
                             }
                           : undefined
                       }
-                      className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                      className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                         isLblActive
                           ? ''
                           : isDark
@@ -783,16 +865,6 @@ export function GmailPreview({
                 })}
               </>
             )}
-
-            <div
-              className={`mt-auto pt-4 border-t ${
-                isDark ? 'border-zinc-800' : 'border-slate-200/70'
-              }`}
-            >
-              <p className="px-2 text-[11px] leading-relaxed opacity-65">
-                Logos and cards adopt your Gmail labels and source category palettes.
-              </p>
-            </div>
           </aside>
 
           {/* Main Gmail Surface */}
@@ -802,18 +874,18 @@ export function GmailPreview({
             }`}
           >
             {openEmail ? (
-              /* Email Reader Detail View with Category & Label Color Theme */
+              /* Opened Message / Conversation View */
               (() => {
                 const effectiveSource = getEffectiveSource(openEmail);
-                const labelMatch = findMatchingLabelRule(
+                const catColor = config.categoryColors[effectiveSource];
+                const catLabel = SOURCE_CATEGORY_META[effectiveSource].label;
+                const themed =
+                  config.categoryTheming &&
+                  config.enabledCategories.includes(effectiveSource);
+                const matchedLabels = findMatchingLabelRules(
                   openEmail.labels,
                   config.labelRules
                 );
-                const catColor = labelMatch
-                  ? labelMatch.color
-                  : config.categoryColors[effectiveSource];
-                const catLabel = SOURCE_CATEGORY_META[effectiveSource].label;
-                const themed = config.categoryTheming;
 
                 return (
                   <div className="flex flex-col h-full p-5">
@@ -869,17 +941,16 @@ export function GmailPreview({
                       </div>
                     </div>
 
-                    {/* Themed Email Card */}
                     <div
                       className="rounded-xl border overflow-hidden"
                       style={{
                         borderColor: themed
-                          ? hexToRgba(catColor, isDark ? 0.4 : 0.3)
+                          ? hexToRgba(catColor, isDark ? 0.4 : 0.28)
                           : isDark
                           ? '#27272A'
                           : '#E2E8F0',
                         backgroundColor: themed
-                          ? hexToRgba(catColor, isDark ? 0.06 : 0.025)
+                          ? hexToRgba(catColor, isDark ? 0.05 : 0.02)
                           : undefined,
                       }}
                     >
@@ -887,12 +958,12 @@ export function GmailPreview({
                         className="border-b px-6 py-4 flex flex-col gap-3"
                         style={{
                           borderColor: themed
-                            ? hexToRgba(catColor, isDark ? 0.25 : 0.18)
+                            ? hexToRgba(catColor, isDark ? 0.24 : 0.16)
                             : isDark
                             ? '#27272A'
                             : '#F1F5F9',
                           backgroundColor: themed
-                            ? hexToRgba(catColor, isDark ? 0.14 : 0.07)
+                            ? hexToRgba(catColor, isDark ? 0.12 : 0.06)
                             : undefined,
                         }}
                       >
@@ -901,31 +972,42 @@ export function GmailPreview({
                             type={effectiveSource}
                             color={themed ? catColor : '#64748B'}
                           />
-                          <span
-                            style={{ color: themed ? catColor : undefined }}
-                          >
+                          <span style={{ color: themed ? catColor : undefined }}>
                             {catLabel}
                           </span>
-                          {openEmail.labels && openEmail.labels.length > 0 && (
-                            <>
-                              <span className="opacity-40" aria-hidden="true">
-                                ·
-                              </span>
-                              <span
-                                className="inline-flex items-center gap-1 font-semibold"
-                                style={{ color: themed ? catColor : undefined }}
-                              >
-                                <Tag className="h-3 w-3" />
-                                {openEmail.labels.join(', ')}
-                              </span>
-                            </>
-                          )}
                           <span className="opacity-40" aria-hidden="true">
                             ·
                           </span>
                           <span className="font-mono opacity-65">
                             {extractDomainFromEmail(openEmail.senderEmail)}
                           </span>
+
+                          {(openEmail.labels || []).map((lblName) => {
+                            const rule = matchedLabels.find((m) =>
+                              doesLabelMatchRuleName(lblName, m.labelName)
+                            );
+                            const badgeColor = rule
+                              ? rule.color
+                              : isDark
+                              ? '#CBD5E1'
+                              : '#475569';
+                            return (
+                              <span
+                                key={lblName}
+                                className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold"
+                                style={{
+                                  color: badgeColor,
+                                  backgroundColor: hexToRgba(
+                                    badgeColor,
+                                    isDark ? 0.2 : 0.1
+                                  ),
+                                }}
+                              >
+                                <Tag className="h-3 w-3" />
+                                {lblName}
+                              </span>
+                            );
+                          })}
                         </div>
 
                         <h2 className="font-display text-lg font-semibold leading-snug">
@@ -955,7 +1037,7 @@ export function GmailPreview({
                                 </span>
                               </div>
                               <div className="text-xs opacity-60">
-                                to me · {labelMatch ? `${labelMatch.labelName} label` : `${catLabel} source`}
+                                to me · Verified sender identity &amp; {catLabel} theme
                               </div>
                             </div>
                           </div>
@@ -982,9 +1064,9 @@ export function GmailPreview({
                 );
               })()
             ) : (
-              /* Inbox List / Grouped View */
+              /* Inbox List / Grouped Cards View */
               <>
-                {/* Source Filter Tabs Bar */}
+                {/* Horizontal Category Filter Bar */}
                 <div
                   className={`flex items-center justify-between border-b px-3 ${
                     isDark ? 'border-zinc-800' : 'border-slate-100'
@@ -997,7 +1079,7 @@ export function GmailPreview({
                         setActiveFilter('all');
                         setActiveLabel(null);
                       }}
-                      className={`relative whitespace-nowrap shrink-0 px-3.5 py-2.5 text-xs font-medium transition-colors ${
+                      className={`relative whitespace-nowrap shrink-0 px-3 py-2.5 text-xs font-medium transition-colors ${
                         activeFilter === 'all' && !activeLabel
                           ? isDark
                             ? 'text-blue-400'
@@ -1013,9 +1095,11 @@ export function GmailPreview({
                       )}
                     </button>
 
-                    {SOURCE_ORDER.map((source) => {
+                    {ALL_CATEGORIES.map((source) => {
                       const active = activeFilter === source && !activeLabel;
                       const catColor = config.categoryColors[source];
+                      const count = countBySource(source);
+                      if (count === 0 && !active) return null;
                       return (
                         <button
                           key={source}
@@ -1024,7 +1108,7 @@ export function GmailPreview({
                             setActiveFilter(source);
                             setActiveLabel(null);
                           }}
-                          className={`relative inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-2.5 text-xs font-medium transition-colors ${
+                          className={`relative inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-2.5 text-xs font-medium transition-colors ${
                             active
                               ? isDark
                                 ? 'text-white'
@@ -1035,9 +1119,9 @@ export function GmailPreview({
                           }`}
                         >
                           <SourceIcon type={source} color={catColor} />
-                          <span>{SOURCE_CATEGORY_META[source].label}</span>
+                          <span>{SOURCE_CATEGORY_META[source].shortLabel}</span>
                           <span className="tabular-nums opacity-60">
-                            {countBySource(source)}
+                            {count}
                           </span>
                           {active && (
                             <span
@@ -1057,7 +1141,7 @@ export function GmailPreview({
                       setActiveFilter('all');
                       setActiveLabel(null);
                     }}
-                    className="hidden sm:inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] opacity-65 hover:opacity-100 transition-opacity"
+                    className="hidden sm:inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] opacity-65 hover:opacity-100 transition-opacity shrink-0"
                     title="Reset search and filters"
                   >
                     <RotateCw className="h-3 w-3" />
@@ -1070,13 +1154,12 @@ export function GmailPreview({
                   <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
                     <p className="text-sm font-medium">No matching conversations</p>
                     <p className="mt-1 text-xs opacity-65">
-                      Clear your search filter or simulate a new incoming email above.
+                      Clear your search/category filter or simulate a new incoming email above.
                     </p>
                   </div>
                 ) : config.groupingMode === 'grouped' ? (
-                  /* Visual Grouped Source Cards */
                   <div className="flex flex-col gap-4 p-4">
-                    {SOURCE_ORDER.map((source) => {
+                    {ALL_CATEGORIES.map((source) => {
                       const groupEmails = filteredEmails.filter(
                         (e) => getEffectiveSource(e) === source
                       );
@@ -1092,7 +1175,7 @@ export function GmailPreview({
                           className="overflow-hidden rounded-xl border transition-colors"
                           style={{
                             borderColor: themed
-                              ? hexToRgba(catColor, isDark ? 0.35 : 0.28)
+                              ? hexToRgba(catColor, isDark ? 0.35 : 0.26)
                               : isDark
                               ? '#27272A'
                               : '#E2E8F0',
@@ -1155,7 +1238,6 @@ export function GmailPreview({
                     })}
                   </div>
                 ) : (
-                  /* Chronological List */
                   <div
                     className={`divide-y ${
                       isDark ? 'divide-zinc-800/80' : 'divide-slate-100'

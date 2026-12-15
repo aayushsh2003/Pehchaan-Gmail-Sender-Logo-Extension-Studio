@@ -1,4 +1,11 @@
+import { useRef, useState, ChangeEvent } from 'react';
 import { ExtensionConfig, LogoShape, LogoSize } from '../types/extension';
+import {
+  downloadRulesBackupFile,
+  getExportableCustomRules,
+  mergeBackupIntoConfig,
+  parseAndValidateRulesBackup,
+} from '../utils/ruleBackup';
 
 interface PopupSimulatorProps {
   config: ExtensionConfig;
@@ -6,6 +13,53 @@ interface PopupSimulatorProps {
 }
 
 export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [popupStatus, setPopupStatus] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
+
+  const exportableCount = getExportableCustomRules(config.customRules, false).length;
+
+  const handlePopupExport = () => {
+    try {
+      const { ruleCount, labelCount } = downloadRulesBackupFile(config, {
+        includePresets: false,
+        includeCategoryPrefs: true,
+      });
+      setPopupStatus({
+        text: `Exported ${ruleCount} rules · ${labelCount} labels`,
+      });
+    } catch {
+      setPopupStatus({ text: 'Export failed', isError: true });
+    }
+  };
+
+  const handlePopupImport = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const parsed = parseAndValidateRulesBackup(raw);
+      if (!parsed.ok) {
+        setPopupStatus({ text: parsed.error, isError: true });
+        return;
+      }
+      const next = mergeBackupIntoConfig(config, parsed.data, 'merge');
+      onUpdateConfig({
+        customRules: next.customRules,
+        labelRules: next.labelRules,
+        categoryColors: next.categoryColors,
+        enabledCategories: next.enabledCategories,
+      });
+      setPopupStatus({
+        text: `Imported ${parsed.data.customRules.length} rules · ${parsed.data.labelRules.length} labels`,
+      });
+    } catch {
+      setPopupStatus({ text: 'Invalid JSON backup file', isError: true });
+    }
+  };
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
       <div className="lg:col-span-5 flex flex-col gap-4">
@@ -13,20 +67,20 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
           Chrome Toolbar Popup Simulator
         </h2>
         <p className="text-sm leading-relaxed text-slate-600">
-          Once installed, clicking the Pehchaan icon in your Chrome toolbar opens this compact control popup. All changes sync immediately to open Gmail tabs using <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-800">chrome.storage.sync</code>.
+          Once installed, clicking the Pehchaan icon in your Chrome toolbar opens this compact control popup. Visual toggles sync immediately to open Gmail tabs via <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-800">chrome.storage.sync</code> while custom rules and cached logos stay in <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-800">chrome.storage.local</code>.
         </p>
 
         <div className="border-t border-slate-200 pt-4 flex flex-col gap-3 text-sm text-slate-600">
           <div className="flex items-start justify-between gap-4">
-            <span className="font-medium text-slate-900">Source color themes</span>
+            <span className="font-medium text-slate-900">8 independent categories</span>
             <span className="text-xs text-slate-500 text-right">
-              Transactional, Social, Promo, Personal
+              Exams, Banking, Learning, Website, Transactional, Social, Promo, Personal
             </span>
           </div>
           <div className="flex items-start justify-between gap-4">
-            <span className="font-medium text-slate-900">Instant DOM re-render</span>
+            <span className="font-medium text-slate-900">Existing Gmail labels</span>
             <span className="text-xs text-slate-500 text-right">
-              No page reload needed
+              Aayush ki Mehnat · Nptel · Exam Registrations
             </span>
           </div>
           <div className="flex items-start justify-between gap-4">
@@ -76,7 +130,7 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
 
           {/* Exact 310px Popup UI */}
           <div className="w-[310px] rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden">
-            <div className="p-4 flex flex-col gap-4">
+            <div className="p-4 flex flex-col gap-3.5">
               {/* Popup Header */}
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <div>
@@ -84,7 +138,7 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
                     Pehchaan
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Gmail sender logo settings
+                    Gmail sender logos &amp; labels
                   </p>
                 </div>
 
@@ -152,9 +206,9 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
               </div>
 
               {/* Toggles */}
-              <div className="flex flex-col gap-2.5 pt-1">
-                <label className="flex items-center justify-between text-[13px] text-slate-800 cursor-pointer">
-                  <span>Source category color themes</span>
+              <div className="flex flex-col gap-2 pt-1">
+                <label className="flex items-center justify-between text-[12.5px] text-slate-800 cursor-pointer">
+                  <span>Category themes (8 groups)</span>
                   <input
                     type="checkbox"
                     checked={config.categoryTheming}
@@ -164,7 +218,40 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
                     className="h-4 w-4 accent-blue-600 cursor-pointer"
                   />
                 </label>
-                <label className="flex items-center justify-between text-[13px] text-slate-800 cursor-pointer">
+                <label className="flex items-center justify-between text-[12.5px] text-slate-800 cursor-pointer">
+                  <span>Category logo rings</span>
+                  <input
+                    type="checkbox"
+                    checked={config.showLogoRing}
+                    onChange={(e) =>
+                      onUpdateConfig({ showLogoRing: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-blue-600 cursor-pointer"
+                  />
+                </label>
+                <label className="flex items-center justify-between text-[12.5px] text-slate-800 cursor-pointer">
+                  <span>Inbox row tinting</span>
+                  <input
+                    type="checkbox"
+                    checked={config.showRowTint}
+                    onChange={(e) =>
+                      onUpdateConfig({ showRowTint: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-blue-600 cursor-pointer"
+                  />
+                </label>
+                <label className="flex items-center justify-between text-[12.5px] text-slate-800 cursor-pointer">
+                  <span>Category badge tags</span>
+                  <input
+                    type="checkbox"
+                    checked={config.showCategoryBadge}
+                    onChange={(e) =>
+                      onUpdateConfig({ showCategoryBadge: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-blue-600 cursor-pointer"
+                  />
+                </label>
+                <label className="flex items-center justify-between text-[12.5px] text-slate-800 cursor-pointer">
                   <span>Verified domain indicator</span>
                   <input
                     type="checkbox"
@@ -175,7 +262,7 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
                     className="h-4 w-4 accent-blue-600 cursor-pointer"
                   />
                 </label>
-                <label className="flex items-center justify-between text-[13px] text-slate-800 cursor-pointer">
+                <label className="flex items-center justify-between text-[12.5px] text-slate-800 cursor-pointer">
                   <span>Subtle container border</span>
                   <input
                     type="checkbox"
@@ -186,7 +273,7 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
                     className="h-4 w-4 accent-blue-600 cursor-pointer"
                   />
                 </label>
-                <label className="flex items-center justify-between text-[13px] text-slate-800 cursor-pointer">
+                <label className="flex items-center justify-between text-[12.5px] text-slate-800 cursor-pointer">
                   <span>Hover zoom animation</span>
                   <input
                     type="checkbox"
@@ -197,8 +284,8 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
                     className="h-4 w-4 accent-blue-600 cursor-pointer"
                   />
                 </label>
-                <label className="flex items-center justify-between text-[13px] text-slate-800 cursor-pointer">
-                  <span>Show monogram for personal email</span>
+                <label className="flex items-center justify-between text-[12.5px] text-slate-800 cursor-pointer">
+                  <span>Monogram for personal email</span>
                   <input
                     type="checkbox"
                     checked={config.personalEmailMode !== 'hide'}
@@ -212,19 +299,63 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
                 </label>
               </div>
 
-              <div className="flex items-center justify-between border-t border-slate-200 pt-2.5 text-[11px] text-slate-500">
-                <span>
-                  {config.enabled
-                    ? 'Active · Synced'
+              {/* Backup & Restore */}
+              <div className="border-t border-slate-200 pt-2.5 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Rules &amp; labels backup
+                  </span>
+                  <span className="text-[10.5px] text-slate-500 tabular-nums">
+                    {exportableCount} custom · {config.labelRules.length} labels
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handlePopupExport}
+                    className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[11.5px] font-semibold text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    Export JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="rounded-md bg-slate-900 px-2 py-1.5 text-[11.5px] font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    Import JSON
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handlePopupImport}
+                    className="hidden"
+                    aria-label="Import Pehchaan JSON backup in popup simulator"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-[11px] text-slate-500">
+                <span
+                  className={
+                    popupStatus?.isError
+                      ? 'text-red-700 truncate'
+                      : 'truncate'
+                  }
+                >
+                  {popupStatus
+                    ? popupStatus.text
+                    : config.enabled
+                    ? 'Synced · v1.3.0'
                     : 'Paused'}
                 </span>
                 <a
                   href="https://aayush-ki-pehchan.vercel.app/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-medium text-slate-600 hover:text-blue-600 transition-colors"
+                  className="shrink-0 font-medium text-slate-600 hover:text-blue-600 transition-colors"
                 >
-                  By Aayush
+                  By Aayush Sharma
                 </a>
               </div>
             </div>

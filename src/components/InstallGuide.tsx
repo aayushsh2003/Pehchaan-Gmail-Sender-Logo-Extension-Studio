@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Copy, Check, Download, ExternalLink, Tag } from 'lucide-react';
-import { KNOWN_BRANDS } from '../data/brands';
+import {
+  INDIAN_ORGANIZATION_DOMAINS,
+  KNOWN_BRANDS,
+} from '../data/brands';
 import { ExtensionConfig } from '../types/extension';
 import { SenderLogo } from './SenderLogo';
 
@@ -10,31 +13,11 @@ interface InstallGuideProps {
   isDownloading: boolean;
 }
 
-const INDIAN_LOGO_DOMAINS = [
-  'ibps.in',
-  'sbi.co.in',
-  'federalbank.co.in',
-  'bankofbaroda.in',
-  'ssc.gov.in',
-  'dsssb.delhi.gov.in',
-  'rssb.rajasthan.gov.in',
-  'rrbcdg.gov.in',
-  'isro.gov.in',
-  'barc.gov.in',
-  'aai.aero',
-  'coalindia.in',
-  'iocl.com',
-  'mha.gov.in',
-  'sebi.gov.in',
-  'gate.iisc.ac.in',
-  'nptel.ac.in',
-];
-
 const STEPS = [
   {
     num: '01.',
     title: 'Download the extension package',
-    body: 'Export the customized Pehchaan .zip archive. It includes manifest.json, content scripts, toolbar popup UI, and pre-rendered PNG extension icons.',
+    body: 'Export pehchaan-gmail-extension.zip (v1.3.0). It includes Manifest V3 scripts, offline institutional SVGs, cached favicon resolver, toolbar popup UI, PRIVACY.txt, and PNG extension icons.',
   },
   {
     num: '02.',
@@ -49,7 +32,7 @@ const STEPS = [
   {
     num: '04.',
     title: 'Load unpacked and refresh Gmail',
-    body: 'Click Load unpacked in the top-left corner, choose the extracted folder, and reload mail.google.com. Sender brand logos appear alongside incoming rows immediately.',
+    body: 'Click Load unpacked in the top-left corner, choose the extracted folder, and reload mail.google.com. Sender brand logos, 8 category themes, and existing Gmail labels render immediately.',
   },
 ];
 
@@ -75,10 +58,10 @@ export function InstallGuide({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
         <div className="max-w-2xl">
           <h2 className="font-display text-2xl font-semibold text-slate-900">
-            Install Pehchaan in Chrome, Brave, Arc, or Edge
+            Install Pehchaan v1.3.0 in Chrome, Brave, Arc, or Edge
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            No Chrome Web Store wait required. Load your customized Manifest V3 extension locally in under a minute.
+            Manifest V3 unpacked bundle with zero development dependencies, local-only rule evaluation, and full customization sync.
           </p>
         </div>
 
@@ -95,27 +78,25 @@ export function InstallGuide({
 
       {/* How Pehchaan Identifies Already-Placed Gmail Labels */}
       <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="max-w-2xl">
-            <h3 className="font-display text-base font-semibold text-slate-900">
-              How Pehchaan identifies already-placed Gmail labels
-            </h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              Your existing labels (<span className="font-medium text-slate-900">Exam Registrations</span>, <span className="font-medium text-slate-900">Nptel</span>, <span className="font-medium text-slate-900">Aayush ki Mehnat</span>, or any custom label) are detected right inside Gmail&apos;s DOM with zero OAuth or API setup required.
-            </p>
-          </div>
+        <div className="max-w-3xl">
+          <h3 className="font-display text-base font-semibold text-slate-900">
+            Independent Gmail existing-label recognition
+          </h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            Existing labels (<span className="font-medium text-slate-900">Aayush ki Mehnat</span>, <span className="font-medium text-slate-900">Nptel</span>, <span className="font-medium text-slate-900">Exam Registrations</span>, or any label you already use) are detected directly inside Gmail&apos;s DOM and displayed alongside verified sender logos—never overriding sender identity (for example, an SBI recruitment email keeps both the SBI logo and the Exam Registrations label).
+          </p>
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="rounded-lg border border-slate-200/80 bg-slate-50/60 p-4">
             <div className="font-mono text-[11px] font-semibold text-blue-600">
-              01 · Inbox Row Chips
+              01 · Truncated &amp; Multi-Label Chips
             </div>
             <h4 className="mt-1.5 text-xs font-semibold text-slate-900">
-              Reads row label tags &amp; tooltips
+              Reads row chips &amp; full ARIA titles
             </h4>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Scans Gmail&apos;s label chip titles (<code className="font-mono text-[11px]">.at[title]</code>, <code className="font-mono text-[11px]">.av</code>, and <code className="font-mono text-[11px]">data-tooltip</code>) on every inbox row—even when long label names are visually truncated.
+              Extracts every label on a row via <code className="font-mono text-[11px]">.yi .at[title]</code>, <code className="font-mono text-[11px]">.ar .av</code>, and <code className="font-mono text-[11px]">aria-label</code>, matching truncated text like <code className="font-mono text-[11px]">Exam Registr...</code> and supporting multiple labels on one message.
             </p>
           </div>
 
@@ -124,22 +105,22 @@ export function InstallGuide({
               02 · Folder &amp; Search Views
             </div>
             <h4 className="mt-1.5 text-xs font-semibold text-slate-900">
-              Detects active <code className="font-mono text-[11px]">#label/...</code> URLs
+              Decodes <code className="font-mono text-[11px]">#label/...</code> URLs
             </h4>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              When you open a label folder from Gmail&apos;s sidebar, Gmail hides that label&apos;s chip on rows. Pehchaan decodes the active <code className="font-mono text-[11px]">#label/</code> URL so every row keeps its theme.
+              When viewing a label folder where Gmail hides the active chip, Pehchaan decodes <code className="font-mono text-[11px]">#label/...</code> and <code className="font-mono text-[11px]">#search/label:...</code> hashes across Inbox tabs, Sent, Archive, and Search.
             </p>
           </div>
 
           <div className="rounded-lg border border-slate-200/80 bg-slate-50/60 p-4">
             <div className="font-mono text-[11px] font-semibold text-blue-600">
-              03 · Opened Email Threads
+              03 · Conversation Threads
             </div>
             <h4 className="mt-1.5 text-xs font-semibold text-slate-900">
-              Syncs inside the reading pane
+              Syncs opened messages &amp; threads
             </h4>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Reads thread header labels (<code className="font-mono text-[11px]">.hN</code>) when viewing an email and adds the verified brand emblem beside each sender.
+              Reads opened thread headers (<code className="font-mono text-[11px]">.hN</code>) and injects verified sender logos across expanded and collapsed messages inside <code className="font-mono text-[11px]">[role=&quot;main&quot;]</code>.
             </p>
           </div>
         </div>
@@ -159,41 +140,49 @@ export function InstallGuide({
         </div>
       </section>
 
-      {/* Built-in Govt, Bank & Exam Logo Verification Grid */}
+      {/* Verified 17 Indian Institutional Logo Registry with Provenance */}
       <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h3 className="font-display text-base font-semibold text-slate-900">
-              Built-in Govt, Bank, PSU &amp; Exam Emblems ({INDIAN_LOGO_DOMAINS.length})
-            </h3>
-            <p className="mt-1 text-xs text-slate-600">
-              Matched by official domain, alternate exam portals (like <code className="font-mono text-[11px]">barconlineexam.com</code> or <code className="font-mono text-[11px]">.bank.in</code>), and subject/sender keywords.
-            </p>
-          </div>
+        <div>
+          <h3 className="font-display text-base font-semibold text-slate-900">
+            Verified Institutional Logo Registry ({INDIAN_ORGANIZATION_DOMAINS.length} Indian Organizations)
+          </h3>
+          <p className="mt-1 text-xs text-slate-600">
+            Strict sender domain and official subdomain matching with aspect-ratio-preserved SVG marks and verifiable source attribution. Never triggered on weak subject keywords in personal mail.
+          </p>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {INDIAN_LOGO_DOMAINS.map((domain) => {
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {INDIAN_ORGANIZATION_DOMAINS.map((domain) => {
             const brand = KNOWN_BRANDS[domain];
             if (!brand) return null;
             return (
               <div
                 key={domain}
-                className="flex items-center gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/40 px-3 py-2.5"
+                className="flex items-start gap-3 rounded-lg border border-slate-200/80 bg-slate-50/40 px-3.5 py-3"
               >
                 <SenderLogo
                   senderName={brand.name}
                   senderEmail={`noreply@${brand.domain}`}
                   sourceType={brand.defaultSource}
                   config={{ ...config, enabled: true, showExtensionLogos: true }}
-                  sizeOverride={26}
+                  sizeOverride={28}
                 />
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-slate-900">
-                    {brand.name}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-slate-900">
+                      {brand.name}
+                    </span>
+                    <span className="text-[10px] font-medium text-emerald-700 shrink-0">
+                      {brand.verificationStatus === 'verified-svg'
+                        ? 'Verified SVG'
+                        : 'Verified Emblem'}
+                    </span>
                   </div>
-                  <div className="truncate font-mono text-[10px] text-slate-500">
-                    {brand.domain}
+                  <div className="truncate font-mono text-[10.5px] text-slate-500">
+                    {brand.domains?.join(', ') || brand.domain}
+                  </div>
+                  <div className="mt-0.5 truncate text-[10px] text-slate-400">
+                    {brand.attribution}
                   </div>
                 </div>
               </div>
@@ -251,11 +240,19 @@ export function InstallGuide({
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-6">
           <h3 className="font-display text-sm font-semibold text-slate-900">
-            Permissions transparency
+            Privacy, permissions &amp; security
           </h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-            Pehchaan only runs on <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">https://mail.google.com/*</code> and requests <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">storage</code> permission to save your shape, size, and custom domain preferences. It never reads email body contents or transmits your inbox data to any backend server.
-          </p>
+          <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-600">
+            <li>
+              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-slate-800">storage</code> — saves UI preferences in <code className="font-mono">chrome.storage.sync</code> and rules/uploaded logos/favicon cache in <code className="font-mono">chrome.storage.local</code>.
+            </li>
+            <li>
+              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-slate-800">https://mail.google.com/*</code> — injects sender brand marks and label indicators purely locally. Email bodies and subjects are never sent externally.
+            </li>
+            <li>
+              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-slate-800">google.com &amp; icons.duckduckgo.com</code> — queried only by domain string for unknown corporate favicons, with strict URL/SVG sanitization and zero <code className="font-mono">innerHTML</code>.
+            </li>
+          </ul>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between gap-4">
@@ -264,7 +261,7 @@ export function InstallGuide({
               Developer
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              Created by <span className="font-medium text-slate-900">Aayush Sharma</span>. Explore more projects, updates, and contact details on the developer site.
+              Created by <span className="font-medium text-slate-900">Aayush Sharma</span>. Explore projects, source repositories, and contact details on the developer portfolio.
             </p>
           </div>
           <div>

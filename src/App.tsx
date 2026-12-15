@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Download, Check } from 'lucide-react';
 import {
+  ALL_CATEGORIES,
   DEFAULT_CATEGORY_COLORS,
   DEFAULT_CUSTOM_RULES,
   DEFAULT_LABEL_RULES,
@@ -21,9 +22,8 @@ import { downloadExtensionZip } from './utils/zipExporter';
 
 type ActiveTab = 'preview' | 'files' | 'popup' | 'install';
 
-const STORAGE_KEY = 'pehchaan_extension_config_v1';
-
-const PRESET_SEED_KEY = 'pehchaan_indian_presets_seeded_v1';
+const STORAGE_KEY = 'pehchaan_extension_config_v2';
+const LEGACY_STORAGE_KEY = 'pehchaan_extension_config_v1';
 
 const DEFAULT_CONFIG: ExtensionConfig = {
   enabled: true,
@@ -36,8 +36,12 @@ const DEFAULT_CONFIG: ExtensionConfig = {
   gmailTheme: 'light',
   showExtensionLogos: true,
   categoryTheming: true,
+  showLogoRing: true,
+  showRowTint: true,
+  showCategoryBadge: true,
+  enabledCategories: [...ALL_CATEGORIES],
   groupingMode: 'grouped',
-  categoryColors: DEFAULT_CATEGORY_COLORS,
+  categoryColors: { ...DEFAULT_CATEGORY_COLORS },
   customRules: DEFAULT_CUSTOM_RULES,
   labelRules: DEFAULT_LABEL_RULES,
 };
@@ -46,44 +50,69 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('preview');
   const [config, setConfig] = useState<ExtensionConfig>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      const alreadySeeded = localStorage.getItem(PRESET_SEED_KEY) === '1';
+      const saved =
+        localStorage.getItem(STORAGE_KEY) ||
+        localStorage.getItem(LEGACY_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         const existingRules = Array.isArray(parsed.customRules)
           ? parsed.customRules
           : [];
-        const mergedRules = alreadySeeded
-          ? existingRules
-          : [
-              ...existingRules,
-              ...DEFAULT_CUSTOM_RULES.filter(
-                (preset) =>
-                  !existingRules.some(
-                    (r: { domain?: string }) =>
-                      r.domain?.trim().toLowerCase() ===
-                      preset.domain.toLowerCase()
-                  )
-              ),
-            ];
-        if (!alreadySeeded) {
-          localStorage.setItem(PRESET_SEED_KEY, '1');
-        }
+        const mergedRules = [
+          ...existingRules,
+          ...DEFAULT_CUSTOM_RULES.filter(
+            (preset) =>
+              !existingRules.some(
+                (r: { domain?: string; senderEmail?: string }) =>
+                  !r.senderEmail &&
+                  r.domain?.trim().toLowerCase() === preset.domain.toLowerCase()
+              )
+          ),
+        ];
+
+        const existingLabelRules = Array.isArray(parsed.labelRules)
+          ? parsed.labelRules
+          : [];
+        const mergedLabelRules = [
+          ...existingLabelRules,
+          ...DEFAULT_LABEL_RULES.filter(
+            (dl) =>
+              !existingLabelRules.some(
+                (el: { labelName?: string }) =>
+                  el.labelName?.trim().toLowerCase() ===
+                  dl.labelName.toLowerCase()
+              )
+          ),
+        ];
+
+        const savedEnabledCats = Array.isArray(parsed.enabledCategories)
+          ? ALL_CATEGORIES.filter(
+              (c) =>
+                parsed.enabledCategories.includes(c) ||
+                c === 'banking' ||
+                c === 'learning' ||
+                c === 'website'
+            )
+          : [...ALL_CATEGORIES];
+
         return {
           ...DEFAULT_CONFIG,
           ...parsed,
+          enabledCategories:
+            savedEnabledCats.length > 0
+              ? savedEnabledCats
+              : [...ALL_CATEGORIES],
           customRules: mergedRules,
           categoryColors: {
             ...DEFAULT_CATEGORY_COLORS,
             ...(parsed.categoryColors || {}),
           },
           labelRules:
-            Array.isArray(parsed.labelRules) && parsed.labelRules.length > 0
-              ? parsed.labelRules
+            mergedLabelRules.length > 0
+              ? mergedLabelRules
               : DEFAULT_LABEL_RULES,
         };
       }
-      localStorage.setItem(PRESET_SEED_KEY, '1');
     } catch {
       // Ignore storage errors
     }
@@ -150,7 +179,7 @@ export default function App() {
       senderName,
       senderEmail,
       subject,
-      snippet: `Incoming message from ${senderEmail} · Classified as ${resolvedSource}`,
+      snippet: `Incoming message from ${senderEmail} · Category: ${resolvedSource}`,
       time: 'Just now',
       unread: true,
       starred: false,
@@ -158,9 +187,11 @@ export default function App() {
       labels: labels.length > 0 ? labels : undefined,
       bodyParagraphs: [
         `Simulated incoming message from ${senderName} <${senderEmail}>.`,
-        `Pehchaan classified this message as "${resolvedSource}"${
-          labels.length > 0 ? ` under Gmail label "${labels.join(', ')}"` : ''
-        } and applied its matching logo ring and card theme.`,
+        `Pehchaan resolved sender identity independently from Gmail labels, categorized as "${resolvedSource}"${
+          labels.length > 0
+            ? `, and preserved existing Gmail labels: ${labels.join(', ')}`
+            : ''
+        }.`,
       ],
     };
     setEmails((prev) => [incoming, ...prev]);
@@ -278,20 +309,20 @@ export default function App() {
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="max-w-2xl">
                 <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 text-balance">
-                  Sender brand logos & source themes for Gmail
+                  Verified sender logos, 8 categories &amp; Gmail label recognition
                 </h1>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Recognizes Indian exam portals, banks, PSUs, NPTEL, and your Gmail labels (Exam Registrations, Nptel, Aayush ki Mehnat) with color-themed logos and cards.
+                  Identifies 17 Indian exam portals, banks, PSUs, and NPTEL alongside existing Gmail labels (Exam Registrations, Nptel, Aayush ki Mehnat) locally inside Chrome.
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
-                <span>Manifest V3</span>
+                <span>Manifest V3 · v1.3.0</span>
                 <span aria-hidden="true">·</span>
                 <span>{config.shape} {config.size}px</span>
                 <span aria-hidden="true">·</span>
                 <span>
                   {config.categoryTheming
-                    ? `5 source themes · ${config.labelRules.length} labels`
+                    ? `${config.enabledCategories.length} categories · ${config.labelRules.filter((l) => l.enabled !== false).length} labels`
                     : 'Themes paused'}
                 </span>
               </div>
@@ -315,12 +346,13 @@ export default function App() {
                   config={config}
                   onUpdateConfig={updateConfig}
                   onResetConfig={resetConfig}
-                  onTestDomainRule={(name, email, sourceType) =>
+                  onTestDomainRule={(name, email, sourceType, labels) =>
                     handleSimulateIncoming(
                       name,
                       email,
-                      `Custom rule verification for ${name}`,
-                      sourceType ?? 'auto'
+                      `Verification message from ${name}`,
+                      sourceType ?? 'auto',
+                      labels ?? []
                     )
                   }
                 />
