@@ -140,14 +140,51 @@ export function InstallGuide({
         </div>
       </section>
 
+      {/* 5-Tier Logo Priority */}
+      <section className="rounded-xl border border-slate-200 bg-white p-6">
+        <div className="max-w-3xl">
+          <h3 className="font-display text-base font-semibold text-slate-900">
+            5-Tier Logo Priority &amp; Gmail Native Logo Preservation
+          </h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            Whenever Gmail already renders a genuine sender or BIMI organization logo, Pehchaan keeps that image first without overwriting or showing two logos. Generic Gmail default silhouettes and single-letter placeholders are ignored so Pehchaan cleanly fills missing marks.
+          </p>
+        </div>
+
+        <ol className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            ['Priority 1', 'Existing Gmail Logo', 'Reuses genuine Gmail sender/BIMI logos untouched'],
+            ['Priority 2', 'Custom Rule Logo', 'Applies your uploaded logo, URL, icon, or monogram'],
+            ['Priority 3', 'Built-in Preset', 'Uses verified 17 Indian institutional brand emblems'],
+            ['Priority 4', 'Domain Favicon', 'Cached verified domain icon lookup (>= 16px)'],
+            ['Priority 5', 'Monogram Fallback', 'Clean initials badge with zero broken images'],
+          ].map(([tier, title, desc]) => (
+            <li
+              key={tier}
+              className="rounded-lg border border-slate-200/80 bg-slate-50/60 p-3"
+            >
+              <div className="font-mono text-[10.5px] font-semibold text-blue-600">
+                {tier}
+              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-900">
+                {title}
+              </div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                {desc}
+              </p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       {/* Verified 17 Indian Institutional Logo Registry with Provenance */}
       <section className="rounded-xl border border-slate-200 bg-white p-6">
         <div>
           <h3 className="font-display text-base font-semibold text-slate-900">
-            Verified Institutional Logo Registry ({INDIAN_ORGANIZATION_DOMAINS.length} Indian Organizations)
+            Institutional Logo Registry ({INDIAN_ORGANIZATION_DOMAINS.length} Indian Organizations)
           </h3>
           <p className="mt-1 text-xs text-slate-600">
-            Strict sender domain and official subdomain matching with aspect-ratio-preserved SVG marks and verifiable source attribution. Never triggered on weak subject keywords in personal mail.
+            Strict sender domain, subdomain, and portal-address matching with aspect-ratio-preserved SVG marks and verifiable provenance. Never triggered on weak subject keywords in personal mail.
           </p>
         </div>
 
@@ -174,8 +211,8 @@ export function InstallGuide({
                     </span>
                     <span className="text-[10px] font-medium text-emerald-700 shrink-0">
                       {brand.verificationStatus === 'verified-svg'
-                        ? 'Verified SVG'
-                        : 'Verified Emblem'}
+                        ? 'Brand Vector'
+                        : 'Preset Emblem'}
                     </span>
                   </div>
                   <div className="truncate font-mono text-[10.5px] text-slate-500">

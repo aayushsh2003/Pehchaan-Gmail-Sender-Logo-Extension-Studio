@@ -14,6 +14,7 @@ import {
   Download,
   FileJson,
   FlaskConical,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   CustomDomainRule,
@@ -120,6 +121,7 @@ export function ExtensionCustomizer({
     'SBI PO Preliminary Examination Call Letter'
   );
   const [testLabelInput, setTestLabelInput] = useState('Exam Registrations');
+  const [testHasGmailLogo, setTestHasGmailLogo] = useState(false);
 
   // JSON Backup & Restore state
   const [backupImportMode, setBackupImportMode] =
@@ -445,26 +447,31 @@ export function ExtensionCustomizer({
     });
   };
 
-  const hasMissingPresets = DEFAULT_CUSTOM_RULES.some(
-    (preset) =>
-      !config.customRules.some(
-        (r) =>
-          !r.senderEmail &&
-          r.domain.trim().toLowerCase() === preset.domain.toLowerCase()
-      )
-  );
+  const hasMissingOrModifiedPresets = DEFAULT_CUSTOM_RULES.some((preset) => {
+    const match = config.customRules.find(
+      (r) =>
+        !r.senderEmail &&
+        r.domain.trim().toLowerCase() === preset.domain.toLowerCase()
+    );
+    if (!match) return true;
+    return (
+      match.enabled === false ||
+      match.logoMode !== 'preset' ||
+      match.sourceType !== preset.sourceType
+    );
+  });
 
   const handleRestorePresets = () => {
-    const existingDomains = new Set(
-      config.customRules
-        .filter((r) => !r.senderEmail)
-        .map((r) => r.domain.trim().toLowerCase())
+    const presetDomainMap = new Map(
+      DEFAULT_CUSTOM_RULES.map((p) => [p.domain.toLowerCase(), p])
     );
-    const missing = DEFAULT_CUSTOM_RULES.filter(
-      (preset) => !existingDomains.has(preset.domain.toLowerCase())
-    );
+    // Keep non-preset custom user rules untouched, restore built-in 17 presets cleanly
+    const userOnlyRules = config.customRules.filter((r) => {
+      if (r.senderEmail) return true;
+      return !presetDomainMap.has(r.domain.trim().toLowerCase());
+    });
     onUpdateConfig({
-      customRules: [...config.customRules, ...missing],
+      customRules: [...userOnlyRules, ...DEFAULT_CUSTOM_RULES],
     });
   };
 
@@ -540,12 +547,49 @@ export function ExtensionCustomizer({
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const sampleGmailLogoSvg =
+    'data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Crect width="24" height="24" rx="4" fill="%232563EB"/%3E%3Cpath fill="%23FFFFFF" d="M6 7h12v10H6V7zm1.5 2v6l4.5-3.2L16.5 15V9L12 12.2 7.5 9z"/%3E%3C/svg%3E';
+
   const testResolution = inspectEmailResolution(
     testEmail || 'noreply@ibps.in',
     testSubject,
     testLabelsParsed,
-    config
+    config,
+    '',
+    testHasGmailLogo ? sampleGmailLogoSvg : undefined
   );
+
+  // Duplicate domain & rule conflict detection for the rule currently being drafted
+  const draftEmailCleaned = ruleSenderEmail.trim().toLowerCase();
+  const otherRules = config.customRules.filter((r) => r.id !== editingRuleId);
+  const exactDuplicateRule = cleanedDraftDomain
+    ? otherRules.find(
+        (r) =>
+          (r.senderEmail || '').trim().toLowerCase() === draftEmailCleaned &&
+          r.domain.trim().toLowerCase() === cleanedDraftDomain
+      )
+    : undefined;
+
+  const overlappingDomainRule =
+    cleanedDraftDomain && !exactDuplicateRule
+      ? otherRules.find(
+          (r) =>
+            r.domain.trim().toLowerCase() === cleanedDraftDomain ||
+            cleanedDraftDomain.endsWith('.' + r.domain.trim().toLowerCase()) ||
+            r.domain.trim().toLowerCase().endsWith('.' + cleanedDraftDomain)
+        )
+      : undefined;
+
+  const draftLogoSourceText =
+    ruleLogoMode === 'upload'
+      ? 'Priority 2 · Custom Uploaded Logo'
+      : ruleLogoMode === 'url'
+      ? 'Priority 2 · Custom Image URL'
+      : ruleLogoMode === 'icon'
+      ? 'Priority 2 · Custom Icon'
+      : ruleLogoMode === 'preset'
+      ? 'Priority 3 · Built-in Institutional Preset'
+      : 'Priority 2 · Custom Monogram';
 
   return (
     <aside className="flex flex-col rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
@@ -1451,6 +1495,9 @@ export function ExtensionCustomizer({
                   {draftRulePreview.senderEmail || draftRulePreview.domain} · P
                   {rulePriority}
                 </div>
+                <div className="text-[10px] font-medium text-blue-700 truncate">
+                  {draftLogoSourceText} (after Gmail logo if present)
+                </div>
               </div>
             </div>
 
@@ -1463,6 +1510,32 @@ export function ExtensionCustomizer({
             </button>
           </div>
 
+          {exactDuplicateRule && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+              <span>
+                Duplicate match: a {exactDuplicateRule.isPreset ? 'built-in preset' : 'custom rule'} for{' '}
+                <code className="font-mono font-semibold">
+                  {exactDuplicateRule.senderEmail || exactDuplicateRule.domain}
+                </code>{' '}
+                already exists ({exactDuplicateRule.label}). Saving updates and overrides it.
+              </span>
+            </div>
+          )}
+
+          {overlappingDomainRule && (
+            <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-[11px] text-blue-800">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-blue-600" />
+              <span>
+                Rule overlap with{' '}
+                <code className="font-mono font-semibold">
+                  {overlappingDomainRule.senderEmail || overlappingDomainRule.domain}
+                </code>{' '}
+                ({overlappingDomainRule.isPreset ? 'Preset' : `User P${overlappingDomainRule.priority ?? 50}`}). Exact email rules outrank domain rules; user rules outrank presets; genuine Gmail logos always stay Priority 1.
+              </span>
+            </div>
+          )}
+
           {domainError && (
             <p className="text-[11px] font-medium text-red-600">
               {domainError}
@@ -1473,8 +1546,19 @@ export function ExtensionCustomizer({
         {/* Interactive Rule Precedence & Label Tester */}
         {showRuleTester && (
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 flex flex-col gap-2.5">
-            <div className="text-[11px] font-semibold text-slate-800">
-              Rule &amp; label precedence tester
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-800">
+                Rule &amp; label precedence tester
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={testHasGmailLogo}
+                  onChange={(e) => setTestHasGmailLogo(e.target.checked)}
+                  className="h-3 w-3 accent-blue-600"
+                />
+                Gmail logo present
+              </label>
             </div>
             <div className="grid grid-cols-1 gap-2">
               <input
@@ -1507,6 +1591,9 @@ export function ExtensionCustomizer({
                   senderEmail={testResolution.senderEmail}
                   subject={testSubject}
                   labels={testResolution.allLabels}
+                  existingGmailLogoUrl={
+                    testHasGmailLogo ? sampleGmailLogoSvg : undefined
+                  }
                   config={{ ...config, enabled: true, showExtensionLogos: true }}
                 />
                 <div className="min-w-0 text-[11px]">
@@ -1520,8 +1607,11 @@ export function ExtensionCustomizer({
                       {SOURCE_CATEGORY_META[testResolution.category].shortLabel}
                     </span>
                   </div>
+                  <div className="text-[10.5px] font-medium text-blue-700 truncate">
+                    {testResolution.logoSourceLabel}
+                  </div>
                   <div className="text-slate-500 truncate">
-                    Identity: {testResolution.matchReason} · Labels:{' '}
+                    {testResolution.categoryReason} · Labels:{' '}
                     {testResolution.allLabels.length > 0
                       ? testResolution.allLabels.join(', ')
                       : 'None'}
@@ -1555,7 +1645,7 @@ export function ExtensionCustomizer({
             <span className="text-[11px] font-semibold text-slate-700 tabular-nums">
               Active rules ({config.customRules.filter((r) => r.enabled !== false).length}/{config.customRules.length})
             </span>
-            {hasMissingPresets && (
+            {hasMissingOrModifiedPresets && (
               <button
                 type="button"
                 onClick={handleRestorePresets}

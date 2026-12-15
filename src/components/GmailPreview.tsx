@@ -53,9 +53,13 @@ interface GmailPreviewProps {
     senderEmail: string,
     subject: string,
     sourceOverride?: EmailSourceType | 'auto',
-    labels?: string[]
+    labels?: string[],
+    existingGmailLogoUrl?: string
   ) => void;
 }
+
+const SAMPLE_GMAIL_BIMI_SVG =
+  'data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Crect width="24" height="24" rx="4" fill="%230A66C2"/%3E%3Cpath fill="%23FFFFFF" d="M7.5 10h2.4v7.5H7.5V10zm1.2-3.8a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zM11.6 10h2.3v1c.3-.6 1.1-1.2 2.2-1.2 2.4 0 2.8 1.6 2.8 3.6v4.1h-2.4v-3.6c0-.9 0-2-1.2-2s-1.4.9-1.4 1.9v3.7h-2.3V10z"/%3E%3C/svg%3E';
 
 const PRESET_SENDERS: {
   name: string;
@@ -63,12 +67,13 @@ const PRESET_SENDERS: {
   subject: string;
   source?: EmailSourceType | 'auto';
   labels?: string[];
+  existingGmailLogoUrl?: string;
 }[] = [
   {
     name: 'SBI Exam',
     email: 'crpd@sbi.co.in',
     subject: 'SBI PO Recruitment: Preliminary Admit Card Live',
-    source: 'banking',
+    source: 'exams',
     labels: ['Exam Registrations'],
   },
   {
@@ -117,7 +122,7 @@ const PRESET_SENDERS: {
     name: 'GATE',
     email: 'gate@iisc.ac.in',
     subject: 'GATE GOAPS Scorecard Available for Download',
-    source: 'exams',
+    source: 'learning',
     labels: ['Exam Registrations'],
   },
   {
@@ -126,6 +131,13 @@ const PRESET_SENDERS: {
     subject: 'Deployment live on https://aayush-ki-pehchan.vercel.app/',
     source: 'website',
     labels: ['Aayush ki Mehnat'],
+  },
+  {
+    name: 'LinkedIn (Gmail BIMI)',
+    email: 'messages-noreply@linkedin.com',
+    subject: 'Recruiter profile views summary',
+    source: 'social',
+    existingGmailLogoUrl: SAMPLE_GMAIL_BIMI_SVG,
   },
 ];
 
@@ -179,6 +191,7 @@ export function GmailPreview({
     EmailSourceType | 'auto'
   >('auto');
   const [selectedTestLabels, setSelectedTestLabels] = useState<string[]>([]);
+  const [simulateNativeGmailLogo, setSimulateNativeGmailLogo] = useState(false);
   const [showComposerBar, setShowComposerBar] = useState(false);
 
   const isDark = config.gmailTheme === 'dark';
@@ -254,13 +267,15 @@ export function GmailPreview({
       trimmedEmail,
       derivedSubject,
       newSourceOverride,
-      selectedTestLabels
+      selectedTestLabels,
+      simulateNativeGmailLogo ? SAMPLE_GMAIL_BIMI_SVG : undefined
     );
     setNewSenderEmail('');
     setNewSenderName('');
     setNewSubject('');
     setNewSourceOverride('auto');
     setSelectedTestLabels([]);
+    setSimulateNativeGmailLogo(false);
     setShowComposerBar(false);
     setActiveFilter('all');
     setActiveLabel(null);
@@ -367,6 +382,7 @@ export function GmailPreview({
             subject={email.subject}
             labels={email.labels}
             sourceType={effectiveSource}
+            existingGmailLogoUrl={email.existingGmailLogoUrl}
             config={config}
           />
           <span
@@ -567,7 +583,8 @@ export function GmailPreview({
                         preset.email,
                         preset.subject,
                         preset.source || 'auto',
-                        preset.labels || []
+                        preset.labels || [],
+                        preset.existingGmailLogoUrl
                       );
                       setShowComposerBar(false);
                     }}
@@ -649,12 +666,24 @@ export function GmailPreview({
                 })}
               </div>
 
-              <button
-                type="submit"
-                className="whitespace-nowrap rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700 transition-colors"
-              >
-                Simulate Mail
-              </button>
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={simulateNativeGmailLogo}
+                    onChange={(e) => setSimulateNativeGmailLogo(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-blue-600"
+                  />
+                  Has existing Gmail logo (Priority 1)
+                </label>
+
+                <button
+                  type="submit"
+                  className="whitespace-nowrap rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-700 transition-colors"
+                >
+                  Simulate Mail
+                </button>
+              </div>
             </div>
           </div>
         </form>
@@ -1024,6 +1053,7 @@ export function GmailPreview({
                               subject={openEmail.subject}
                               labels={openEmail.labels}
                               sourceType={effectiveSource}
+                              existingGmailLogoUrl={openEmail.existingGmailLogoUrl}
                               config={config}
                               sizeOverride={36}
                             />

@@ -6,6 +6,7 @@ import {
   EmailSourceType,
   ExtensionConfig,
   GmailLabelRule,
+  LogoResolutionSource,
   MockEmail,
   RuleMatchResolution,
 } from '../types/extension';
@@ -95,7 +96,7 @@ export const SOURCE_CATEGORY_META: Record<
   exams: {
     label: 'Exams & Government',
     shortLabel: 'Exams & Govt',
-    description: 'IBPS, SSC, GATE, ISRO, BARC, RRB & PSU portals',
+    description: 'IBPS, SSC, DSSSB, RSSB, RRB, ISRO, BARC, AAI, Coal India, IndianOil, IB & SEBI',
     colorChoices: ['#B91C1C', '#9A3412', '#BE123C', '#1E3A8A'],
   },
   banking: {
@@ -107,7 +108,7 @@ export const SOURCE_CATEGORY_META: Record<
   learning: {
     label: 'Learning & Education',
     shortLabel: 'Learning',
-    description: 'NPTEL, SWAYAM, coursework & academic notices',
+    description: 'NPTEL, GATE, SWAYAM, coursework & academic notices',
     colorChoices: ['#7C3AED', '#6D28D9', '#991B1B', '#2563EB'],
   },
   website: {
@@ -214,7 +215,7 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     verified: true,
     defaultSource: 'banking',
     officialPortal: 'https://sbi.co.in',
-    attribution: 'State Bank of India Official Keyhole · bank.sbi',
+    attribution: 'SBI Vector Keyhole Emblem · bank.sbi',
     verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
@@ -505,7 +506,7 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     verified: true,
     defaultSource: 'exams',
     officialPortal: 'https://www.isro.gov.in',
-    attribution: 'ISRO Official Delta & Orbital Emblem · isro.gov.in',
+    attribution: 'ISRO Vector Delta Emblem · isro.gov.in',
     verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
@@ -674,7 +675,7 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     verified: true,
     defaultSource: 'exams',
     officialPortal: 'https://iocl.com',
-    attribution: 'IndianOil Corporation Official Roundel · iocl.com',
+    attribution: 'IndianOil Vector Roundel Emblem · iocl.com',
     verificationStatus: 'verified-svg',
     viewBox: '0 0 24 24',
     svgElements: [
@@ -784,9 +785,9 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     bgColor: '#065F46',
     fgColor: '#FFFFFF',
     verified: true,
-    defaultSource: 'exams',
+    defaultSource: 'learning',
     officialPortal: 'https://gate2026.iitg.ac.in',
-    attribution: 'GATE Examination Portal Crest · gate.iisc.ac.in',
+    attribution: 'GATE Examination Crest Emblem · gate.iisc.ac.in',
     verificationStatus: 'verified-emblem',
     viewBox: '0 0 24 24',
     svgElements: [
@@ -875,6 +876,21 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     viewBox: '0 0 24 24',
     svgPath:
       'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12',
+  },
+  'linkedin.com': {
+    domain: 'linkedin.com',
+    domains: ['linkedin.com', 'e.linkedin.com'],
+    name: 'LinkedIn',
+    bgColor: '#0A66C2',
+    fgColor: '#FFFFFF',
+    verified: true,
+    defaultSource: 'social',
+    officialPortal: 'https://www.linkedin.com',
+    attribution: 'LinkedIn Brand Mark · linkedin.com',
+    verificationStatus: 'verified-svg',
+    viewBox: '0 0 24 24',
+    svgPath:
+      'M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z',
   },
   'stripe.com': {
     domain: 'stripe.com',
@@ -1181,7 +1197,7 @@ export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
     label: 'GATE',
     color: '#065F46',
     logoMode: 'preset',
-    sourceType: 'exams',
+    sourceType: 'learning',
     gmailLabel: 'Exam Registrations',
     priority: 10,
     enabled: true,
@@ -1237,6 +1253,21 @@ export function extractDomainFromEmail(email: string): string {
   return lastTwo;
 }
 
+function decodeSvgDataUri(dataUri: string): string | null {
+  const commaIdx = dataUri.indexOf(',');
+  if (commaIdx === -1) return null;
+  const header = dataUri.slice(0, commaIdx).toLowerCase();
+  const payload = dataUri.slice(commaIdx + 1);
+  try {
+    if (header.includes(';base64')) {
+      return atob(payload);
+    }
+    return decodeURIComponent(payload);
+  } catch {
+    return null;
+  }
+}
+
 export function isValidSafeLogoUrl(url: string | undefined): boolean {
   if (!url) return false;
   const trimmed = url.trim();
@@ -1253,16 +1284,56 @@ export function isValidSafeLogoUrl(url: string | undefined): boolean {
     return trimmed.length <= 180_000;
   }
   if (/^data:image\/svg\+xml/i.test(trimmed)) {
-    const decoded = trimmed.toLowerCase();
+    if (trimmed.length > 80_000) return false;
+    const decoded = (decodeSvgDataUri(trimmed) ?? trimmed).toLowerCase();
     return (
       !decoded.includes('<script') &&
       !decoded.includes('javascript:') &&
-      !decoded.includes('onload=') &&
-      !decoded.includes('onerror=') &&
-      trimmed.length <= 80_000
+      !decoded.includes('<foreignobject') &&
+      !/\bon[a-z]+\s*=/.test(decoded)
     );
   }
   return false;
+}
+
+/**
+ * Validates that a Gmail-provided avatar/BIMI URL is a genuine sender/brand logo
+ * rather than Gmail's generic silhouette, default-user placeholder, or tracking pixel.
+ */
+export function isGenuineGmailLogoUrl(url: string | undefined): boolean {
+  if (!isValidSafeLogoUrl(url)) return false;
+  const trimmed = (url || '').trim();
+  const lower = trimmed.toLowerCase();
+
+  // Reject Google/Gmail generic default silhouettes, sprites & tracking pixels
+  if (
+    lower.includes('default-user') ||
+    lower.includes('profile_mask') ||
+    lower.includes('silhouette') ||
+    lower.includes('cleardot.gif') ||
+    lower.includes('transparent.gif') ||
+    (lower.includes('/mail/u/') && lower.includes('sprite')) ||
+    lower.includes('gstatic.com/ui/v1/icons') ||
+    lower.includes('ssl.gstatic.com/s2/profiles/images/silhouette') ||
+    lower.includes('ui-avatars.com') ||
+    lower.includes('anonymous')
+  ) {
+    return false;
+  }
+
+  // Reject single-letter SVG placeholder monograms generated by webmail clients
+  if (lower.startsWith('data:image/svg+xml')) {
+    const decoded = (decodeSvgDataUri(trimmed) ?? lower).toLowerCase();
+    if (
+      decoded.includes('data-generic') ||
+      (/<text[^>]*>\s*[a-z0-9?]{1,2}\s*<\/text>/i.test(decoded) &&
+        !/lineargradient|<image/i.test(decoded))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -1411,6 +1482,9 @@ export function findMatchingLabelRule(
   return findMatchingLabelRules(labels, labelRules)[0];
 }
 
+const RECRUITMENT_EXAM_INTENT_RE =
+  /(admit card|hall ticket|call letter|exam registration|exam city|preliminary exam|recruitment|crpd@|roll no|ctet|upsc|ssc|ibps|rrb|isro|barc)/i;
+
 export function classifyEmailSource(
   senderEmail: string,
   subject = '',
@@ -1419,31 +1493,40 @@ export function classifyEmailSource(
   labelRules: GmailLabelRule[] = [],
   senderName = ''
 ): EmailSourceType {
-  // 1. Custom / Preset rule explicit category assignment (precedence respected)
+  // 1. Explicit user-created/edited custom rule category assignment always wins
   const customMatch = findMatchingCustomRule(senderEmail, customRules);
-  if (customMatch?.sourceType) {
+  if (customMatch && !customMatch.isPreset && customMatch.sourceType) {
     return customMatch.sourceType;
   }
 
-  // 2. Verified Institutional Registry category
   const domain = extractDomainFromEmail(senderEmail);
   if (PERSONAL_WEBMAIL_DOMAINS.has(domain)) {
     return 'personal';
   }
 
+  const text = `${senderEmail} ${senderName} ${subject}`.toLowerCase();
   const brand = findKnownBrand(senderEmail);
+
+  // Banking organizations sending recruitment/examination alerts (e.g. crpd@sbi.co.in)
+  // preserve Banking brand identity while classifying recruitment mail under Exams & Government.
+  if (
+    (customMatch?.sourceType === 'banking' || brand?.defaultSource === 'banking') &&
+    RECRUITMENT_EXAM_INTENT_RE.test(text)
+  ) {
+    return 'exams';
+  }
+
+  if (customMatch?.sourceType) {
+    return customMatch.sourceType;
+  }
+
+  // 2. Verified Institutional & Platform Registry category
   if (brand) {
     return brand.defaultSource;
   }
 
   // 3. Domain & subject heuristics (single deterministic category, no duplicates)
-  const text = `${senderEmail} ${senderName} ${subject}`.toLowerCase();
-
-  if (
-    /(admit card|hall ticket|exam registration|exam city|roll no|recruitment|ctet|upsc|ssc|ibps|rrb|isro|barc|gate)/.test(
-      text
-    )
-  ) {
+  if (RECRUITMENT_EXAM_INTENT_RE.test(text)) {
     return 'exams';
   }
 
@@ -1456,7 +1539,7 @@ export function classifyEmailSource(
   }
 
   if (
-    /(nptel|swayam|coursework|lecture|assignment|syllabus|certificate|coursera|edx|quiz)/.test(
+    /(nptel|swayam|gate|goaps|coursework|lecture|assignment|syllabus|certificate|coursera|edx|quiz)/.test(
       text
     )
   ) {
@@ -1464,11 +1547,19 @@ export function classifyEmailSource(
   }
 
   if (
-    /(vercel|netlify|deployment|portfolio|aayush-ki-pehchan|domain renewal|dns|ssl certificate|build succeeded)/.test(
+    /(vercel|netlify|cloudflare|namecheap|deployment|portfolio|aayush-ki-pehchan|domain renewal|dns|ssl certificate|build succeeded)/.test(
       text
     )
   ) {
     return 'website';
+  }
+
+  if (
+    /(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|github|linkedin|gitlab|figma|linear)/.test(
+      text
+    )
+  ) {
+    return 'social';
   }
 
   if (
@@ -1479,15 +1570,7 @@ export function classifyEmailSource(
     return 'transactional';
   }
 
-  if (
-    /(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|github|figma|linear)/.test(
-      text
-    )
-  ) {
-    return 'social';
-  }
-
-  // 4. Optional label-assisted fallback ONLY when sender heuristics don't specify transactional/promo
+  // 4. Optional label-assisted fallback ONLY when sender heuristics don't specify category
   const labelMatch = findMatchingLabelRule(labels, labelRules);
   if (labelMatch?.targetSource) {
     return labelMatch.targetSource;
@@ -1502,17 +1585,30 @@ export function resolveEmailSource(
   labelRules: GmailLabelRule[] = []
 ): EmailSourceType {
   const customMatch = findMatchingCustomRule(email.senderEmail, customRules);
-  if (customMatch?.sourceType) {
+  if (customMatch && !customMatch.isPreset && customMatch.sourceType) {
     return customMatch.sourceType;
-  }
-
-  const known = findKnownBrand(email.senderEmail);
-  if (known) {
-    return known.defaultSource;
   }
 
   if (PERSONAL_WEBMAIL_DOMAINS.has(extractDomainFromEmail(email.senderEmail))) {
     return 'personal';
+  }
+
+  const known = findKnownBrand(email.senderEmail);
+  const text = `${email.senderEmail} ${email.senderName} ${email.subject}`.toLowerCase();
+
+  if (
+    (customMatch?.sourceType === 'banking' || known?.defaultSource === 'banking') &&
+    RECRUITMENT_EXAM_INTENT_RE.test(text)
+  ) {
+    return 'exams';
+  }
+
+  if (customMatch?.sourceType) {
+    return customMatch.sourceType;
+  }
+
+  if (known) {
+    return known.defaultSource;
   }
 
   return (
@@ -1533,7 +1629,8 @@ export function inspectEmailResolution(
   subject: string,
   labels: string[],
   config: ExtensionConfig,
-  senderName = ''
+  senderName = '',
+  existingGmailLogoUrl?: string
 ): RuleMatchResolution {
   const domain = extractDomainFromEmail(senderEmail);
   const fullHost = extractFullHostFromEmail(senderEmail);
@@ -1545,8 +1642,13 @@ export function inspectEmailResolution(
     (l) => !matchedLabels.some((m) => doesLabelMatchRuleName(l, m.labelName))
   );
 
+  const hasGenuineGmailLogo = isGenuineGmailLogoUrl(existingGmailLogoUrl);
+  const isPersonal = PERSONAL_WEBMAIL_DOMAINS.has(domain);
+
   let matchReason: RuleMatchResolution['matchReason'] = 'monogram-fallback';
-  if (matchedRule) {
+  if (hasGenuineGmailLogo) {
+    matchReason = 'gmail-native-logo';
+  } else if (matchedRule) {
     if (matchedRule.senderEmail) {
       matchReason = matchedRule.isPreset ? 'preset-exact-email' : 'user-exact-email';
     } else {
@@ -1554,10 +1656,46 @@ export function inspectEmailResolution(
     }
   } else if (matchedBrand) {
     matchReason = fullHost === matchedBrand.domain ? 'registry-domain' : 'registry-subdomain';
-  } else if (PERSONAL_WEBMAIL_DOMAINS.has(domain)) {
+  } else if (isPersonal) {
     matchReason = 'personal-webmail';
   } else if (domain.includes('.')) {
     matchReason = 'favicon-fallback';
+  }
+
+  // Exact 5-tier Logo Priority resolution
+  let logoSource: LogoResolutionSource = 'monogram-fallback';
+  let logoSourceLabel = 'Priority 5 · Monogram Fallback';
+
+  if (hasGenuineGmailLogo) {
+    logoSource = 'gmail-native';
+    logoSourceLabel = 'Priority 1 · Existing Gmail Sender Logo';
+  } else if (
+    matchedRule &&
+    matchedRule.logoMode === 'upload' &&
+    isValidSafeLogoUrl(matchedRule.uploadedLogoDataUrl)
+  ) {
+    logoSource = 'custom-upload';
+    logoSourceLabel = 'Priority 2 · Custom Uploaded Logo';
+  } else if (
+    matchedRule &&
+    (matchedRule.logoMode === 'url' ||
+      (!matchedRule.logoMode && matchedRule.customImageUrl)) &&
+    isValidSafeLogoUrl(matchedRule.customImageUrl)
+  ) {
+    logoSource = 'custom-url';
+    logoSourceLabel = 'Priority 2 · Custom Rule Image URL';
+  } else if (matchedRule && matchedRule.logoMode === 'icon' && matchedRule.iconKey) {
+    logoSource = 'custom-icon';
+    logoSourceLabel = 'Priority 2 · Custom Rule Icon';
+  } else if (matchedRule && !(matchedRule.logoMode === 'preset' && matchedBrand)) {
+    logoSource = 'custom-monogram';
+    logoSourceLabel = 'Priority 2 · Custom Rule Monogram';
+  } else if (matchedBrand) {
+    logoSource = 'preset-emblem';
+    logoSourceLabel = 'Priority 3 · Built-in Institutional Preset';
+  } else if (!isPersonal && domain.includes('.')) {
+    logoSource = 'domain-favicon';
+    logoSourceLabel = 'Priority 4 · Domain Favicon Lookup';
   }
 
   const category = classifyEmailSource(
@@ -1570,13 +1708,20 @@ export function inspectEmailResolution(
   );
 
   let categoryReason = 'Content heuristic classification';
-  if (matchedRule?.sourceType) {
+  if (matchedRule && !matchedRule.isPreset && matchedRule.sourceType) {
+    categoryReason = `User rule (${matchedRule.label}, priority ${matchedRule.priority ?? 50})`;
+  } else if (
+    (matchedRule?.sourceType === 'banking' || matchedBrand?.defaultSource === 'banking') &&
+    category === 'exams'
+  ) {
+    categoryReason = `Banking sender (${matchedBrand?.name || matchedRule?.label}) with recruitment/exam notice`;
+  } else if (matchedRule?.sourceType) {
     categoryReason = matchedRule.isPreset
       ? `Preset rule (${matchedRule.label})`
       : `User rule (${matchedRule.label}, priority ${matchedRule.priority ?? 50})`;
   } else if (matchedBrand) {
     categoryReason = `Institutional registry (${matchedBrand.name})`;
-  } else if (PERSONAL_WEBMAIL_DOMAINS.has(domain)) {
+  } else if (isPersonal) {
     categoryReason = 'Personal webmail provider';
   }
 
@@ -1595,6 +1740,8 @@ export function inspectEmailResolution(
     matchedRule,
     matchedBrand,
     matchReason,
+    logoSource,
+    logoSourceLabel,
     category,
     categoryReason,
     matchedLabels,
@@ -1735,12 +1882,12 @@ export const INITIAL_EMAILS: MockEmail[] = [
     time: '10:56 AM',
     unread: true,
     starred: true,
-    sourceType: 'banking',
+    sourceType: 'exams',
     labels: ['Exam Registrations'],
     hasAttachment: true,
     bodyParagraphs: [
       'State Bank of India Central Recruitment & Promotion Department has issued your Preliminary Exam Call Letter.',
-      'Notice how Pehchaan displays the official SBI emblem and your Exam Registrations label simultaneously without confusing sender identity with the Gmail label.',
+      'Notice how Pehchaan displays the SBI Banking logo, classifies the recruitment message under Exams & Government, and preserves your Exam Registrations label simultaneously.',
     ],
   },
   {
@@ -1848,10 +1995,27 @@ export const INITIAL_EMAILS: MockEmail[] = [
     time: 'Dec 12',
     unread: false,
     starred: false,
-    sourceType: 'exams',
+    sourceType: 'learning',
     labels: ['Exam Registrations'],
     bodyParagraphs: [
       'Your GATE application form and uploaded photo/signature have been verified without defects.',
+    ],
+  },
+  {
+    id: 'm-linkedin',
+    senderName: 'LinkedIn',
+    senderEmail: 'messages-noreply@linkedin.com',
+    subject: 'You appeared in 18 searches this week',
+    snippet: 'See who viewed your profile · Existing Gmail BIMI logo preserved (Priority 1)',
+    time: 'Dec 12',
+    unread: false,
+    starred: false,
+    sourceType: 'social',
+    existingGmailLogoUrl:
+      'data:image/svg+xml;utf8,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Crect width="24" height="24" rx="4" fill="%230A66C2"/%3E%3Cpath fill="%23FFFFFF" d="M7.5 10h2.4v7.5H7.5V10zm1.2-3.8a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zM11.6 10h2.3v1c.3-.6 1.1-1.2 2.2-1.2 2.4 0 2.8 1.6 2.8 3.6v4.1h-2.4v-3.6c0-.9 0-2-1.2-2s-1.4.9-1.4 1.9v3.7h-2.3V10z"/%3E%3C/svg%3E',
+    bodyParagraphs: [
+      'Your profile appeared in 18 recruiter and engineering searches this week.',
+      'Priority 1 demonstration: Gmail already provided a genuine sender BIMI logo for this message, so Pehchaan preserves and renders that exact Gmail logo without replacing or duplicating it.',
     ],
   },
   {

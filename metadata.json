@@ -1,6 +1,6 @@
 {
   "name": "Pehchaan — Gmail Sender Logo Extension Studio",
-  "description": "Design, preview, and download a ready-to-install Chrome extension that displays crisp sender brand logos directly inside Gmail inbox rows.",
+  "description": "Display sender logos, 17 Indian exam & PSU icons (IBPS, SBI, SSC, GATE, NPTEL), 8 categories, and Gmail labels inside Chrome with Pehchaan.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

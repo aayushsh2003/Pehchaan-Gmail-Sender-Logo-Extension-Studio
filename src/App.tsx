@@ -59,7 +59,11 @@ export default function App() {
           ? parsed.customRules
           : [];
         const mergedRules = [
-          ...existingRules,
+          ...existingRules.map((r: { id?: string; isPreset?: boolean; sourceType?: string }) =>
+            r.id === 'preset-gate' && r.isPreset && r.sourceType === 'exams'
+              ? { ...r, sourceType: 'learning' }
+              : r
+          ),
           ...DEFAULT_CUSTOM_RULES.filter(
             (preset) =>
               !existingRules.some(
@@ -131,6 +135,18 @@ export default function App() {
     }
   }, [config]);
 
+  useEffect(() => {
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonicalEl) canonicalEl.href = canonicalUrl;
+    const ogUrlEl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (ogUrlEl) ogUrlEl.content = canonicalUrl;
+    const ogImageEl = document.querySelector<HTMLMetaElement>('meta[property="og:image"]');
+    if (ogImageEl) ogImageEl.content = `${window.location.origin}/og-image.png`;
+    const twImageEl = document.querySelector<HTMLMetaElement>('meta[name="twitter:image"]');
+    if (twImageEl) twImageEl.content = `${window.location.origin}/og-image.png`;
+  }, []);
+
   const updateConfig = (partial: Partial<ExtensionConfig>) => {
     setConfig((prev) => ({ ...prev, ...partial }));
   };
@@ -160,7 +176,8 @@ export default function App() {
     senderEmail: string,
     subject: string,
     sourceOverride: EmailSourceType | 'auto' = 'auto',
-    labels: string[] = []
+    labels: string[] = [],
+    existingGmailLogoUrl?: string
   ) => {
     const resolvedSource =
       sourceOverride === 'auto'
@@ -185,6 +202,7 @@ export default function App() {
       starred: false,
       sourceType: resolvedSource,
       labels: labels.length > 0 ? labels : undefined,
+      existingGmailLogoUrl,
       bodyParagraphs: [
         `Simulated incoming message from ${senderName} <${senderEmail}>.`,
         `Pehchaan resolved sender identity independently from Gmail labels, categorized as "${resolvedSource}"${
@@ -221,13 +239,20 @@ export default function App() {
       {/* Strict 3-Zone Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-8 px-6 py-3.5">
-          {/* Zone 1: Single-element Brand Wordmark */}
+          {/* Zone 1: Brand Favicon + Wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('preview')}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Pehchaan
+            <img
+              src="/favicon.svg"
+              alt="Pehchaan icon"
+              width={24}
+              height={24}
+              className="h-6 w-6 rounded-md shrink-0"
+            />
+            <span>Pehchaan</span>
           </button>
 
           {/* Zone 2: Clean Single-Line Nav Links */}
@@ -305,14 +330,14 @@ export default function App() {
       {/* Main Content */}
       <main className="mx-auto w-full max-w-[1360px] flex-1 px-6 py-8">
         {activeTab === 'preview' && (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-8">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="max-w-2xl">
                 <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 text-balance">
-                  Verified sender logos, 8 categories &amp; Gmail label recognition
+                  Pehchaan — Gmail Sender Logos, 8 Categories &amp; Label Recognition
                 </h1>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  Identifies 17 Indian exam portals, banks, PSUs, and NPTEL alongside existing Gmail labels (Exam Registrations, Nptel, Aayush ki Mehnat) locally inside Chrome.
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                  Chrome Manifest V3 extension that preserves native Gmail BIMI logos, adds emblems for 17 Indian exam portals, banks, and PSUs, and recognizes existing Gmail labels like Exam Registrations, Nptel, and Aayush ki Mehnat locally inside your browser.
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
@@ -358,6 +383,91 @@ export default function App() {
                 />
               </div>
             </div>
+
+            {/* Structured Overview & FAQ for Search Indexing & Quick Reference */}
+            <section
+              aria-labelledby="pehchaan-overview-heading"
+              className="grid grid-cols-1 gap-6 border-t border-slate-200/80 pt-8 lg:grid-cols-12"
+            >
+              <div className="lg:col-span-7 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6">
+                <div>
+                  <h2
+                    id="pehchaan-overview-heading"
+                    className="font-display text-lg font-semibold text-slate-900"
+                  >
+                    Built for High-Signal Gmail Triage Across Indian Portals &amp; Everyday Mail
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                    Customize icon shape, size, 8 category themes, custom domain rules, and existing Gmail labels live above, then download your ready-to-load Manifest V3 Chrome extension package in one click.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-1">
+                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-4">
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      5-Tier Gmail-First Priority
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Existing genuine Gmail and BIMI sender logos stay untouched first, followed by custom rules, 17 built-in presets, cached favicons, and clean monograms.
+                    </p>
+                  </article>
+                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-4">
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      17 Indian Exam, PSU &amp; Bank Presets
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Includes IBPS, SBI, Federal Bank, Bank of Baroda, SSC, DSSSB, RSSB, RRB JE, ISRO, BARC, AAI, Coal India, IndianOil, IB, SEBI, GATE, and NPTEL.
+                    </p>
+                  </article>
+                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-4">
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      Independent Gmail Labels &amp; Backup
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Detects Exam Registrations, Nptel, Aayush ki Mehnat, and custom labels independently from sender logos, with JSON backup export and import.
+                    </p>
+                  </article>
+                </div>
+              </div>
+
+              <div
+                aria-labelledby="pehchaan-faq-heading"
+                className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-6"
+              >
+                <h2
+                  id="pehchaan-faq-heading"
+                  className="font-display text-lg font-semibold text-slate-900"
+                >
+                  Frequently Asked Questions
+                </h2>
+                <dl className="mt-3 space-y-3 text-xs">
+                  <div className="border-b border-slate-100 pb-2.5">
+                    <dt className="font-semibold text-slate-900">
+                      How does Pehchaan handle emails that already have a Gmail sender logo?
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-600">
+                      Pehchaan uses a 5-tier priority engine where genuine Gmail-provided sender and BIMI brand logos rank Priority 1 and are preserved untouched without replacement or duplication, while generic default silhouettes and single-letter placeholders are cleanly upgraded.
+                    </dd>
+                  </div>
+                  <div className="border-b border-slate-100 pb-2.5">
+                    <dt className="font-semibold text-slate-900">
+                      Which Indian organizations and Gmail labels are built into Pehchaan?
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-600">
+                      Pehchaan ships offline SVG presets for 17 Indian organizations including IBPS, SBI, Federal Bank, Bank of Baroda, SSC, DSSSB, RSSB, RRB JE, ISRO, BARC, AAI, Coal India, IndianOil, Intelligence Bureau, SEBI, GATE, and NPTEL, alongside automatic recognition of existing Gmail labels such as Exam Registrations, Nptel, and Aayush ki Mehnat.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold text-slate-900">
+                      Does Pehchaan send my Gmail emails or personal data to external servers?
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-600">
+                      No. All classification, custom rule matching, and Gmail label detection run locally inside your Chrome browser using storage sync and local storage.
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </section>
           </div>
         )}
 

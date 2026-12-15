@@ -12,6 +12,7 @@ import {
   getInitials,
   getMonogramStyle,
   hexToRgba,
+  isGenuineGmailLogoUrl,
   isValidSafeLogoUrl,
 } from '../data/brands';
 import {
@@ -33,6 +34,7 @@ interface SenderLogoProps {
   sourceType?: EmailSourceType;
   sizeOverride?: number;
   ruleOverride?: CustomDomainRule;
+  existingGmailLogoUrl?: string;
 }
 
 export function SenderLogo({
@@ -44,8 +46,10 @@ export function SenderLogo({
   sourceType,
   sizeOverride,
   ruleOverride,
+  existingGmailLogoUrl,
 }: SenderLogoProps) {
   const domain = extractDomainFromEmail(senderEmail);
+  const [gmailNativeFailed, setGmailNativeFailed] = useState(false);
   const [urlRuleFailed, setUrlRuleFailed] = useState(false);
   const [resolvedFaviconUrl, setResolvedFaviconUrl] = useState<string | null>(() => {
     const cached = getCachedDomainLogo(domain);
@@ -56,6 +60,15 @@ export function SenderLogo({
     ruleOverride ?? findMatchingCustomRule(senderEmail, config.customRules);
   const knownBrand = findKnownBrand(senderEmail);
   const isPersonal = PERSONAL_WEBMAIL_DOMAINS.has(domain);
+  const hasGmailNativeLogo = Boolean(
+    existingGmailLogoUrl &&
+      isGenuineGmailLogoUrl(existingGmailLogoUrl) &&
+      !gmailNativeFailed
+  );
+
+  useEffect(() => {
+    setGmailNativeFailed(false);
+  }, [existingGmailLogoUrl, domain]);
 
   useEffect(() => {
     setUrlRuleFailed(false);
@@ -72,6 +85,7 @@ export function SenderLogo({
     const needsFallbackProbe =
       Boolean(domain) &&
       domain.includes('.') &&
+      !hasGmailNativeLogo &&
       !isPersonal &&
       !knownBrand &&
       (!customRule || (customRule.logoMode === 'preset' && !knownBrand));
@@ -95,13 +109,13 @@ export function SenderLogo({
     return () => {
       active = false;
     };
-  }, [domain, isPersonal, knownBrand, customRule]);
+  }, [domain, hasGmailNativeLogo, isPersonal, knownBrand, customRule]);
 
   if (!config.enabled || !config.showExtensionLogos || !domain) {
     return null;
   }
 
-  if (isPersonal && !customRule && config.personalEmailMode === 'hide') {
+  if (isPersonal && !hasGmailNativeLogo && !customRule && config.personalEmailMode === 'hide') {
     return null;
   }
 
@@ -163,7 +177,20 @@ export function SenderLogo({
     : '';
 
   const renderInner = () => {
-    // 1. User-uploaded logo image (validated Data URI, aspect ratio preserved)
+    // Priority 1: Genuine existing Gmail sender/BIMI logo (never overwritten or duplicated)
+    if (hasGmailNativeLogo && existingGmailLogoUrl) {
+      return (
+        <img
+          src={existingGmailLogoUrl}
+          alt={`${senderName || domain} Gmail sender logo`}
+          referrerPolicy="no-referrer"
+          onError={() => setGmailNativeFailed(true)}
+          className="h-full w-full object-contain bg-white"
+        />
+      );
+    }
+
+    // Priority 2a: User-uploaded logo image (validated Data URI, aspect ratio preserved)
     if (
       customRule &&
       customRule.logoMode === 'upload' &&
@@ -379,7 +406,9 @@ export function SenderLogo({
           ? `inset 0 0 0 1.5px ${categoryColor}`
           : undefined,
       }}
-      title={`${customRule?.label || knownBrand?.name || senderName} · ${domain} · ${categoryLabel}${labelText}`}
+      title={`${customRule?.label || knownBrand?.name || senderName} · ${domain} · ${categoryLabel}${
+        hasGmailNativeLogo ? ' · Gmail Native Logo (Priority 1)' : ''
+      }${labelText}`}
     >
       <span
         className={`inline-flex h-full w-full items-center justify-center overflow-hidden ${radiusClass} ${borderClass}`}

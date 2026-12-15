@@ -271,14 +271,20 @@ export function parseAndValidateRulesBackup(rawJson: string): ParseBackupOutcome
     return { ok: false, error: 'Unrecognized backup file format.' };
   }
 
-  if (
-    parsed.schemaVersion !== undefined &&
-    Number(parsed.schemaVersion) > BACKUP_SCHEMA_VERSION
-  ) {
-    return {
-      ok: false,
-      error: `Backup schema v${String(parsed.schemaVersion)} is newer than supported v${BACKUP_SCHEMA_VERSION}.`,
-    };
+  if (parsed.schemaVersion !== undefined) {
+    if (
+      typeof parsed.schemaVersion !== 'number' ||
+      !Number.isInteger(parsed.schemaVersion) ||
+      parsed.schemaVersion < 1 ||
+      parsed.schemaVersion > BACKUP_SCHEMA_VERSION
+    ) {
+      return {
+        ok: false,
+        error: `Unsupported backup schema version "${String(
+          parsed.schemaVersion
+        )}". Supported schemaVersion is ${BACKUP_SCHEMA_VERSION}.`,
+      };
+    }
   }
 
   const hasCustomRules = Array.isArray(parsed.customRules);
@@ -421,6 +427,19 @@ export function parseAndValidateRulesBackup(rawJson: string): ParseBackupOutcome
         : 50;
     const priority = Math.max(1, Math.min(100, rawPriority));
 
+    // Align unmodified built-in preset categories with current registry assignments (e.g. GATE -> learning)
+    let resolvedSourceType = sourceType;
+    if (isPreset) {
+      const canonicalPreset = DEFAULT_CUSTOM_RULES.find(
+        (p) =>
+          (p.senderEmail || '') === (senderEmail || '') &&
+          p.domain.toLowerCase() === domain
+      );
+      if (canonicalPreset?.sourceType) {
+        resolvedSourceType = canonicalPreset.sourceType;
+      }
+    }
+
     let ruleId =
       typeof item.id === 'string' && item.id.trim()
         ? item.id.trim().slice(0, 80)
@@ -430,7 +449,7 @@ export function parseAndValidateRulesBackup(rawJson: string): ParseBackupOutcome
     }
     seenIds.add(ruleId);
 
-    validatedRules.push({
+    const candidateRule: CustomDomainRule = {
       id: ruleId,
       ...(senderEmail ? { senderEmail } : {}),
       domain,
@@ -441,12 +460,26 @@ export function parseAndValidateRulesBackup(rawJson: string): ParseBackupOutcome
       ...(iconKey ? { iconKey } : {}),
       ...(customImageUrl ? { customImageUrl } : {}),
       ...(uploadedLogoDataUrl ? { uploadedLogoDataUrl } : {}),
-      ...(sourceType ? { sourceType } : {}),
+      ...(resolvedSourceType ? { sourceType: resolvedSourceType } : {}),
       ...(gmailLabel ? { gmailLabel } : {}),
       priority,
       enabled: item.enabled !== false,
       isPreset,
-    });
+    };
+
+    // Deduplicate rules with identical (senderEmail, domain), preferring user rules & higher priority
+    const key = getRuleIdentityKey(candidateRule);
+    const dupIdx = validatedRules.findIndex((r) => getRuleIdentityKey(r) === key);
+    if (dupIdx !== -1) {
+      const existing = validatedRules[dupIdx];
+      const candidateRank = (candidateRule.isPreset ? 0 : 1000) + (candidateRule.priority ?? 50);
+      const existingRank = (existing.isPreset ? 0 : 1000) + (existing.priority ?? 50);
+      if (candidateRank >= existingRank) {
+        validatedRules[dupIdx] = candidateRule;
+      }
+    } else {
+      validatedRules.push(candidateRule);
+    }
   }
 
   const validatedLabels: GmailLabelRule[] = [];
@@ -540,7 +573,8 @@ export function parseAndValidateRulesBackup(rawJson: string): ParseBackupOutcome
 }
 
 function getRuleIdentityKey(rule: CustomDomainRule): string {
-  return `${(rule.senderEmail || '').trim().toLowerCase()}::${rule.domain
+  const tier = rule.isPreset ? 'preset' : 'user';
+  return `${tier}::${(rule.senderEmail || '').trim().toLowerCase()}::${rule.domain
     .trim()
     .toLowerCase()}`;
 }
@@ -550,22 +584,32 @@ export function mergeBackupIntoConfig(
   backup: ValidatedBackupResult['data'],
   mode: BackupImportMode = 'merge'
 ): ExtensionConfig {
-  const importedKeySet = new Set(backup.customRules.map(getRuleIdentityKey));
+  const existingByKey = new Map<string, CustomDomainRule>();
+  for (const r of current.customRules) {
+    existingByKey.set(getRuleIdentityKey(r), r);
+  }
+
+  // Preserve existing IDs when importing an update to an already-tracked rule
+  const normalizedImported = backup.customRules.map((imported) => {
+    const existing = existingByKey.get(getRuleIdentityKey(imported));
+    return existing ? { ...imported, id: existing.id } : imported;
+  });
+
+  const importedKeySet = new Set(normalizedImported.map(getRuleIdentityKey));
 
   let nextCustomRules: CustomDomainRule[];
   if (mode === 'replace-user') {
-    // Keep built-in 17 presets unless replaced by imported rules with the same key
+    // Keep built-in 17 presets unless overridden by imported rules with the same key
     const basePresets = DEFAULT_CUSTOM_RULES.filter(
       (preset) => !importedKeySet.has(getRuleIdentityKey(preset))
     );
-    nextCustomRules = [...backup.customRules, ...basePresets];
+    nextCustomRules = [...normalizedImported, ...basePresets];
   } else {
     const preservedExisting = current.customRules.filter(
       (existing) => !importedKeySet.has(getRuleIdentityKey(existing))
     );
-    // Put imported non-preset rules first, keep existing rules, and retain imported presets
-    const importedNonPresets = backup.customRules.filter((r) => !r.isPreset);
-    const importedPresets = backup.customRules.filter((r) => r.isPreset);
+    const importedNonPresets = normalizedImported.filter((r) => !r.isPreset);
+    const importedPresets = normalizedImported.filter((r) => r.isPreset);
     nextCustomRules = [
       ...importedNonPresets,
       ...preservedExisting,
@@ -573,24 +617,49 @@ export function mergeBackupIntoConfig(
     ];
   }
 
+  // Final safeguard against duplicate (senderEmail, domain) rules or duplicate IDs
+  const dedupedRules: CustomDomainRule[] = [];
+  const seenKeys = new Set<string>();
+  const seenRuleIds = new Set<string>();
+  for (const rule of nextCustomRules) {
+    const key = getRuleIdentityKey(rule);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    let safeId = rule.id;
+    while (seenRuleIds.has(safeId)) {
+      safeId = `${safeId}-dedup`;
+    }
+    seenRuleIds.add(safeId);
+    dedupedRules.push(safeId === rule.id ? rule : { ...rule, id: safeId });
+  }
+
+  const existingLabelsByName = new Map<string, GmailLabelRule>();
+  for (const lr of current.labelRules) {
+    existingLabelsByName.set(lr.labelName.trim().toLowerCase(), lr);
+  }
+  const normalizedImportedLabels = backup.labelRules.map((lr) => {
+    const existing = existingLabelsByName.get(lr.labelName.trim().toLowerCase());
+    return existing ? { ...lr, id: existing.id } : lr;
+  });
+
   let nextLabelRules: GmailLabelRule[];
-  if (backup.labelRules.length === 0 && mode === 'merge') {
+  if (normalizedImportedLabels.length === 0 && mode === 'merge') {
     nextLabelRules = current.labelRules;
   } else if (mode === 'replace-user') {
-    nextLabelRules = backup.labelRules;
+    nextLabelRules = normalizedImportedLabels;
   } else {
     const importedLabelNames = new Set(
-      backup.labelRules.map((lr) => lr.labelName.trim().toLowerCase())
+      normalizedImportedLabels.map((lr) => lr.labelName.trim().toLowerCase())
     );
     const remainingLabels = current.labelRules.filter(
       (lr) => !importedLabelNames.has(lr.labelName.trim().toLowerCase())
     );
-    nextLabelRules = [...remainingLabels, ...backup.labelRules];
+    nextLabelRules = [...remainingLabels, ...normalizedImportedLabels];
   }
 
   return {
     ...current,
-    customRules: nextCustomRules,
+    customRules: dedupedRules,
     labelRules: nextLabelRules,
     categoryColors: backup.categoryColors
       ? {

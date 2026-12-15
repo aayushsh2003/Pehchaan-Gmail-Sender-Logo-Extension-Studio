@@ -23,6 +23,16 @@ export type CustomRuleLogoMode =
   | 'url'
   | 'upload';
 
+export type LogoResolutionSource =
+  | 'gmail-native'
+  | 'custom-upload'
+  | 'custom-url'
+  | 'custom-icon'
+  | 'custom-monogram'
+  | 'preset-emblem'
+  | 'domain-favicon'
+  | 'monogram-fallback';
+
 export type CustomRuleIconKey =
   | 'building'
   | 'card'
@@ -115,6 +125,8 @@ export interface MockEmail {
   sourceType: EmailSourceType;
   labels?: string[];
   hasAttachment?: boolean;
+  /** Genuine sender/BIMI image already provided by Gmail (Priority 1) */
+  existingGmailLogoUrl?: string;
   bodyParagraphs: string[];
 }
 
@@ -157,6 +169,7 @@ export interface RuleMatchResolution {
   matchedRule: CustomDomainRule | null;
   matchedBrand: BrandDefinition | null;
   matchReason:
+    | 'gmail-native-logo'
     | 'user-exact-email'
     | 'user-domain'
     | 'preset-exact-email'
@@ -166,6 +179,8 @@ export interface RuleMatchResolution {
     | 'personal-webmail'
     | 'favicon-fallback'
     | 'monogram-fallback';
+  logoSource: LogoResolutionSource;
+  logoSourceLabel: string;
   category: EmailSourceType;
   categoryReason: string;
   matchedLabels: GmailLabelRule[];
