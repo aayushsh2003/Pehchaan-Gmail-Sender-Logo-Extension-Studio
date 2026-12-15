@@ -594,8 +594,8 @@ export function ExtensionCustomizer({
   return (
     <aside className="flex flex-col rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4">
-        <div>
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 sm:py-4">
+        <div className="min-w-0">
           <h2 className="font-display text-sm font-semibold text-slate-900">
             Extension Customizer
           </h2>
@@ -606,7 +606,7 @@ export function ExtensionCustomizer({
         <button
           type="button"
           onClick={onResetConfig}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+          className="inline-flex items-center gap-1 shrink-0 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
           title="Reset to defaults"
         >
           <RotateCcw className="h-3 w-3" />
@@ -615,7 +615,7 @@ export function ExtensionCustomizer({
       </div>
 
       {/* Shape & Size */}
-      <div className="flex flex-col gap-4 px-5 py-4">
+      <div className="flex flex-col gap-4 px-4 sm:px-5 py-4">
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-2">
             Logo container shape
@@ -698,9 +698,9 @@ export function ExtensionCustomizer({
       </div>
 
       {/* 8-Category Themes, Ring/Tint Controls & Category Filtering */}
-      <div className="flex flex-col gap-3 px-5 py-4">
+      <div className="flex flex-col gap-3 px-4 sm:px-5 py-4">
         <label className="flex items-center justify-between gap-3 cursor-pointer">
-          <div>
+          <div className="min-w-0">
             <span className="block text-xs font-semibold text-slate-900">
               Category themes (8 groups)
             </span>
@@ -720,7 +720,7 @@ export function ExtensionCustomizer({
 
         {config.categoryTheming && (
           <>
-            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
               <label className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -728,7 +728,7 @@ export function ExtensionCustomizer({
                   onChange={(e) =>
                     onUpdateConfig({ showLogoRing: e.target.checked })
                   }
-                  className="h-3.5 w-3.5 accent-blue-600"
+                  className="h-3.5 w-3.5 accent-blue-600 shrink-0"
                 />
                 <span className="text-slate-700 font-medium truncate">
                   Logo ring
@@ -741,20 +741,20 @@ export function ExtensionCustomizer({
                   onChange={(e) =>
                     onUpdateConfig({ showRowTint: e.target.checked })
                   }
-                  className="h-3.5 w-3.5 accent-blue-600"
+                  className="h-3.5 w-3.5 accent-blue-600 shrink-0"
                 />
                 <span className="text-slate-700 font-medium truncate">
                   Row tint
                 </span>
               </label>
-              <label className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1.5 cursor-pointer">
+              <label className="col-span-2 sm:col-span-1 flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={config.showCategoryBadge}
                   onChange={(e) =>
                     onUpdateConfig({ showCategoryBadge: e.target.checked })
                   }
-                  className="h-3.5 w-3.5 accent-blue-600"
+                  className="h-3.5 w-3.5 accent-blue-600 shrink-0"
                 />
                 <span className="text-slate-700 font-medium truncate">
                   Badge tag
@@ -770,7 +770,7 @@ export function ExtensionCustomizer({
                 return (
                   <div
                     key={source}
-                    className="flex items-center justify-between gap-2"
+                    className="flex flex-wrap items-center justify-between gap-2"
                   >
                     <label className="flex items-center gap-2 min-w-0 cursor-pointer">
                       <input
@@ -822,7 +822,7 @@ export function ExtensionCustomizer({
       </div>
 
       {/* Existing Gmail Label Rule Editor (Independent from Sender Identity) */}
-      <div className="flex flex-col gap-3 px-5 py-4">
+      <div className="flex flex-col gap-3 px-4 sm:px-5 py-4">
         <div>
           <h3 className="text-xs font-semibold text-slate-900">
             Gmail existing-label rules
@@ -907,19 +907,19 @@ export function ExtensionCustomizer({
           })}
         </div>
 
-        <form onSubmit={handleAddLabelRule} className="grid grid-cols-12 gap-1.5">
+        <form onSubmit={handleAddLabelRule} className="grid grid-cols-12 gap-2 sm:gap-1.5">
           <input
             type="text"
             placeholder="Existing Gmail label name"
             value={newLabelName}
             onChange={(e) => setNewLabelName(e.target.value)}
-            className="col-span-6 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+            className="col-span-12 sm:col-span-6 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 sm:py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
           />
           <select
             value={newLabelTarget}
             onChange={(e) => setNewLabelTarget(e.target.value as EmailSourceType)}
             aria-label="Fallback category when unclassified"
-            className="col-span-3 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1.5 text-[11px] font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+            className="col-span-6 sm:col-span-3 rounded-lg border border-slate-200 bg-slate-50 px-2 sm:px-1.5 py-2 sm:py-1.5 text-xs sm:text-[11px] font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
           >
             {ALL_CATEGORIES.map((cat) => (
               <option key={cat} value={cat}>
@@ -932,11 +932,11 @@ export function ExtensionCustomizer({
             value={newLabelColor}
             onChange={(e) => setNewLabelColor(e.target.value)}
             aria-label="New label color"
-            className="col-span-1 h-full w-full cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+            className="col-span-2 sm:col-span-1 h-8 sm:h-full w-full cursor-pointer rounded border border-slate-200 bg-white p-0.5"
           />
           <button
             type="submit"
-            className="col-span-2 inline-flex items-center justify-center rounded-lg bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-white hover:bg-slate-800 transition-colors"
+            className="col-span-4 sm:col-span-2 inline-flex items-center justify-center rounded-lg bg-slate-900 px-2 py-2 sm:py-1.5 text-xs sm:text-[11px] font-medium text-white hover:bg-slate-800 transition-colors"
           >
             Add
           </button>
@@ -944,7 +944,7 @@ export function ExtensionCustomizer({
       </div>
 
       {/* Visual Details Toggles */}
-      <div className="flex flex-col gap-2.5 px-5 py-4">
+      <div className="flex flex-col gap-2.5 px-4 sm:px-5 py-4">
         <span className="text-xs font-medium text-slate-700">
           Visual details
         </span>
@@ -989,9 +989,9 @@ export function ExtensionCustomizer({
       </div>
 
       {/* Full Custom Rule Builder */}
-      <div className="flex flex-col gap-3.5 px-5 py-4">
+      <div className="flex flex-col gap-3.5 px-4 sm:px-5 py-4">
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-xs font-semibold text-slate-900">
               Custom rule builder
             </h3>
@@ -999,7 +999,7 @@ export function ExtensionCustomizer({
               User rules outrank built-in presets. Match by exact email or domain.
             </p>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setShowRuleTester((v) => !v)}
@@ -1027,8 +1027,8 @@ export function ExtensionCustomizer({
 
         <form onSubmit={handleSaveRule} className="flex flex-col gap-3">
           {/* Exact Sender Email (Optional) & Domain */}
-          <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-6">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <div className="sm:col-span-6">
               <label
                 htmlFor="rule-email-input"
                 className="block text-[11px] font-medium text-slate-600 mb-1"
@@ -1047,11 +1047,11 @@ export function ExtensionCustomizer({
                   }
                   if (domainError) setDomainError('');
                 }}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 sm:py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
             </div>
 
-            <div className="col-span-6">
+            <div className="sm:col-span-6">
               <label
                 htmlFor="rule-domain-input"
                 className="block text-[11px] font-medium text-slate-600 mb-1"
@@ -1110,7 +1110,7 @@ export function ExtensionCustomizer({
 
           {/* Organization Name & Priority & Enable */}
           <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-7">
+            <div className="col-span-12 sm:col-span-7">
               <label
                 htmlFor="rule-label-input"
                 className="block text-[11px] font-medium text-slate-600 mb-1"
@@ -1123,11 +1123,11 @@ export function ExtensionCustomizer({
                 placeholder="SBI Recruitment"
                 value={ruleLabel}
                 onChange={(e) => setRuleLabel(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 sm:py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
             </div>
 
-            <div className="col-span-3">
+            <div className="col-span-8 sm:col-span-3">
               <label
                 htmlFor="rule-priority-input"
                 className="block text-[11px] font-medium text-slate-600 mb-1"
@@ -1141,11 +1141,11 @@ export function ExtensionCustomizer({
                 max={100}
                 value={rulePriority}
                 onChange={(e) => setRulePriority(Number(e.target.value) || 50)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs tabular-nums text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 sm:py-1.5 text-xs tabular-nums text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
             </div>
 
-            <div className="col-span-2 flex flex-col justify-end pb-1">
+            <div className="col-span-4 sm:col-span-2 flex flex-col justify-end pb-1">
               <label className="flex items-center justify-center gap-1 text-[11px] font-medium text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1239,7 +1239,7 @@ export function ExtensionCustomizer({
             <span className="block text-[11px] font-medium text-slate-600 mb-1.5">
               Logo source
             </span>
-            <div className="grid grid-cols-5 gap-1 rounded-lg bg-slate-100 p-1">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-lg bg-slate-100 p-1">
               {(
                 [
                   { value: 'preset', label: 'Preset' },
@@ -1263,7 +1263,7 @@ export function ExtensionCustomizer({
                       setRuleImageUrl(loadedCandidates[0].url);
                     }
                   }}
-                  className={`whitespace-nowrap rounded-md px-1 py-1 text-[11px] font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-md px-1 py-1.5 sm:py-1 text-[11px] font-medium transition-colors ${
                     ruleLogoMode === mode.value
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1372,7 +1372,7 @@ export function ExtensionCustomizer({
           )}
 
           {/* Badge Color */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-slate-600">
               Badge color
             </span>
@@ -1402,8 +1402,8 @@ export function ExtensionCustomizer({
           </div>
 
           {/* Category & Associated Gmail Label */}
-          <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-6">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <div className="sm:col-span-6">
               <label
                 htmlFor="rule-category-select"
                 className="block text-[11px] font-medium text-slate-600 mb-1"
@@ -1416,7 +1416,7 @@ export function ExtensionCustomizer({
                 onChange={(e) =>
                   setRuleSourceType(e.target.value as EmailSourceType | 'auto')
                 }
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 sm:py-1.5 text-xs sm:text-[11px] font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
               >
                 <option value="auto">Auto-detect</option>
                 {ALL_CATEGORIES.map((cat) => (
@@ -1427,7 +1427,7 @@ export function ExtensionCustomizer({
               </select>
             </div>
 
-            <div className="col-span-6">
+            <div className="sm:col-span-6">
               <label
                 htmlFor="rule-gmail-label-select"
                 className="block text-[11px] font-medium text-slate-600 mb-1"
@@ -1441,7 +1441,7 @@ export function ExtensionCustomizer({
                 placeholder="Exam Registrations"
                 value={ruleGmailLabel}
                 onChange={(e) => setRuleGmailLabel(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 sm:py-1.5 text-xs sm:text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
               />
               <datalist id="existing-label-suggestions">
                 {config.labelRules.map((lr) => (
@@ -1453,7 +1453,7 @@ export function ExtensionCustomizer({
 
           {/* Live Rule Preview Strip */}
           <div
-            className="flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2"
+            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-lg border px-3 py-2"
             style={{
               borderColor: config.categoryTheming
                 ? hexToRgba(config.categoryColors[draftResolvedSource], 0.3)
@@ -1584,8 +1584,8 @@ export function ExtensionCustomizer({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white p-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white p-2.5">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <SenderLogo
                   senderName={testResolution.organizationName}
                   senderEmail={testResolution.senderEmail}
@@ -1676,7 +1676,7 @@ export function ExtensionCustomizer({
                       isRuleOn ? '' : 'opacity-50'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <input
                         type="checkbox"
                         checked={isRuleOn}
@@ -1695,8 +1695,8 @@ export function ExtensionCustomizer({
                         sizeOverride={22}
                         ruleOverride={rule}
                       />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <span className="font-mono font-medium text-slate-900 truncate">
                             {rule.senderEmail || rule.domain}
                           </span>
@@ -1769,7 +1769,7 @@ export function ExtensionCustomizer({
       </div>
 
       {/* JSON Backup & Restore for Rules & Label Settings */}
-      <div className="flex flex-col gap-3 px-5 py-4">
+      <div className="flex flex-col gap-3 px-4 sm:px-5 py-4">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">

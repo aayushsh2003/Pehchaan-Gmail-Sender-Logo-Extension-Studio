@@ -59,10 +59,16 @@ export default function App() {
           ? parsed.customRules
           : [];
         const mergedRules = [
-          ...existingRules.map((r: { id?: string; isPreset?: boolean; sourceType?: string }) =>
-            r.id === 'preset-gate' && r.isPreset && r.sourceType === 'exams'
-              ? { ...r, sourceType: 'learning' }
-              : r
+          ...existingRules.map(
+            (r: { id?: string; isPreset?: boolean; logoMode?: string; enabled?: boolean }) => {
+              if (r.isPreset && (!r.logoMode || r.logoMode === 'preset')) {
+                const canonical = DEFAULT_CUSTOM_RULES.find((p) => p.id === r.id);
+                if (canonical) {
+                  return { ...canonical, enabled: r.enabled !== false };
+                }
+              }
+              return r;
+            }
           ),
           ...DEFAULT_CUSTOM_RULES.filter(
             (preset) =>
@@ -238,12 +244,12 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Strict 3-Zone Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-8 px-6 py-3.5">
+        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-3 sm:gap-8 px-4 sm:px-6 py-2.5 sm:py-3.5">
           {/* Zone 1: Brand Favicon + Wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('preview')}
-            className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <img
               src="/favicon.svg"
@@ -288,17 +294,22 @@ export default function App() {
               type="button"
               onClick={handleDownloadZip}
               disabled={isDownloading}
-              className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 sm:px-4 sm:py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60 transition-colors cursor-pointer"
             >
               {downloadCompleted ? (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  Downloaded .zip
+                  <span>Downloaded .zip</span>
                 </>
               ) : (
                 <>
                   <Download className="h-3.5 w-3.5" />
-                  {isDownloading ? 'Packaging...' : 'Download Extension'}
+                  <span className="sm:hidden">
+                    {isDownloading ? 'Packaging...' : 'Download .zip'}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isDownloading ? 'Packaging...' : 'Download Extension'}
+                  </span>
                 </>
               )}
             </button>
@@ -306,7 +317,7 @@ export default function App() {
         </div>
 
         {/* Mobile Tab Switcher */}
-        <div className="flex md:hidden items-center gap-1 overflow-x-auto border-t border-slate-100 px-4 py-2">
+        <div className="flex md:hidden items-center gap-1 overflow-x-auto border-t border-slate-100 px-3 py-1.5">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -314,7 +325,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                   isActive
                     ? 'bg-blue-50 text-blue-700'
                     : 'text-slate-600 hover:text-slate-900'
@@ -328,19 +339,19 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-[1360px] flex-1 px-6 py-8">
+      <main className="mx-auto w-full max-w-[1360px] flex-1 px-3.5 py-5 sm:px-6 sm:py-8">
         {activeTab === 'preview' && (
-          <div className="flex flex-col gap-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-col gap-6 sm:gap-8">
+            <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
               <div className="max-w-2xl">
-                <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 text-balance">
+                <h1 className="font-display text-xl sm:text-3xl font-semibold tracking-tight text-slate-900 text-balance">
                   Pehchaan — Gmail Sender Logos, 8 Categories &amp; Label Recognition
                 </h1>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-slate-600">
                   Chrome Manifest V3 extension that preserves native Gmail BIMI logos, adds emblems for 17 Indian exam portals, banks, and PSUs, and recognizes existing Gmail labels like Exam Registrations, Nptel, and Aayush ki Mehnat locally inside your browser.
                 </p>
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 tabular-nums">
                 <span>Manifest V3 · v1.3.0</span>
                 <span aria-hidden="true">·</span>
                 <span>{config.shape} {config.size}px</span>
@@ -366,7 +377,7 @@ export default function App() {
                 />
               </div>
 
-              <div className="xl:col-span-4">
+              <div className="xl:col-span-4 min-w-0">
                 <ExtensionCustomizer
                   config={config}
                   onUpdateConfig={updateConfig}
@@ -387,23 +398,23 @@ export default function App() {
             {/* Structured Overview & FAQ for Search Indexing & Quick Reference */}
             <section
               aria-labelledby="pehchaan-overview-heading"
-              className="grid grid-cols-1 gap-6 border-t border-slate-200/80 pt-8 lg:grid-cols-12"
+              className="grid grid-cols-1 gap-6 border-t border-slate-200/80 pt-6 sm:pt-8 lg:grid-cols-12"
             >
-              <div className="lg:col-span-7 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6">
+              <div className="lg:col-span-7 min-w-0 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
                 <div>
                   <h2
                     id="pehchaan-overview-heading"
-                    className="font-display text-lg font-semibold text-slate-900"
+                    className="font-display text-base sm:text-lg font-semibold text-slate-900"
                   >
                     Built for High-Signal Gmail Triage Across Indian Portals &amp; Everyday Mail
                   </h2>
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                  <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-slate-600">
                     Customize icon shape, size, 8 category themes, custom domain rules, and existing Gmail labels live above, then download your ready-to-load Manifest V3 Chrome extension package in one click.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-1">
-                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-4">
+                <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-3 pt-1">
+                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 sm:p-4">
                     <h3 className="text-xs font-semibold text-slate-900">
                       5-Tier Gmail-First Priority
                     </h3>
@@ -411,7 +422,7 @@ export default function App() {
                       Existing genuine Gmail and BIMI sender logos stay untouched first, followed by custom rules, 17 built-in presets, cached favicons, and clean monograms.
                     </p>
                   </article>
-                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-4">
+                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 sm:p-4">
                     <h3 className="text-xs font-semibold text-slate-900">
                       17 Indian Exam, PSU &amp; Bank Presets
                     </h3>
@@ -419,7 +430,7 @@ export default function App() {
                       Includes IBPS, SBI, Federal Bank, Bank of Baroda, SSC, DSSSB, RSSB, RRB JE, ISRO, BARC, AAI, Coal India, IndianOil, IB, SEBI, GATE, and NPTEL.
                     </p>
                   </article>
-                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-4">
+                  <article className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 sm:p-4">
                     <h3 className="text-xs font-semibold text-slate-900">
                       Independent Gmail Labels &amp; Backup
                     </h3>
@@ -432,7 +443,7 @@ export default function App() {
 
               <div
                 aria-labelledby="pehchaan-faq-heading"
-                className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-6"
+                className="lg:col-span-5 min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-6"
               >
                 <h2
                   id="pehchaan-faq-heading"
@@ -496,7 +507,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-4 text-xs text-slate-500">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 sm:gap-4 px-4 sm:px-6 py-4 text-xs text-slate-500">
           <div className="flex flex-wrap items-center gap-2">
             <span>Pehchaan Chrome Extension Studio</span>
             <span aria-hidden="true">·</span>
@@ -512,7 +523,7 @@ export default function App() {
               </a>
             </span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <a
               href="https://aayush-ki-pehchan.vercel.app/"
               target="_blank"

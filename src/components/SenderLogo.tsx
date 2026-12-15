@@ -57,8 +57,9 @@ export function SenderLogo({
   });
 
   const customRule =
-    ruleOverride ?? findMatchingCustomRule(senderEmail, config.customRules);
-  const knownBrand = findKnownBrand(senderEmail);
+    ruleOverride ??
+    findMatchingCustomRule(senderEmail, config.customRules, senderName, subject);
+  const knownBrand = findKnownBrand(senderEmail, senderName, subject);
   const isPersonal = PERSONAL_WEBMAIL_DOMAINS.has(domain);
   const hasGmailNativeLogo = Boolean(
     existingGmailLogoUrl &&

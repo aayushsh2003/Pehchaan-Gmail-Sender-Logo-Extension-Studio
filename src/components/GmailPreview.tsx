@@ -23,6 +23,8 @@ import {
   BookOpen,
   Globe,
   Tag,
+  Menu,
+  X,
 } from 'lucide-react';
 import {
   EmailSourceType,
@@ -193,6 +195,7 @@ export function GmailPreview({
   const [selectedTestLabels, setSelectedTestLabels] = useState<string[]>([]);
   const [simulateNativeGmailLogo, setSimulateNativeGmailLogo] = useState(false);
   const [showComposerBar, setShowComposerBar] = useState(false);
+  const [mobileRailOpen, setMobileRailOpen] = useState(false);
 
   const isDark = config.gmailTheme === 'dark';
 
@@ -342,13 +345,13 @@ export function GmailPreview({
           setOpenEmailId(email.id);
         }}
         style={rowBgStyle}
-        className={`group flex cursor-pointer items-center gap-3 px-3.5 py-2.5 text-[13px] transition-colors ${fallbackRowClass} ${
+        className={`group flex cursor-pointer items-start sm:items-center gap-2.5 sm:gap-3 px-3 sm:px-3.5 py-2.5 text-[13px] transition-colors ${fallbackRowClass} ${
           isDark ? 'hover:bg-zinc-800/75' : 'hover:bg-slate-100/80'
         }`}
       >
         {/* Checkbox & Star */}
         <div
-          className="flex items-center gap-2 shrink-0"
+          className="flex items-center gap-1.5 sm:gap-2 shrink-0 pt-0.5 sm:pt-0"
           onClick={(e) => e.stopPropagation()}
         >
           <input
@@ -374,84 +377,106 @@ export function GmailPreview({
           </button>
         </div>
 
-        {/* Sender Logo + Sender Name */}
-        <div className="flex w-44 sm:w-48 shrink-0 items-center gap-2.5 min-w-0">
-          <SenderLogo
-            senderName={email.senderName}
-            senderEmail={email.senderEmail}
-            subject={email.subject}
-            labels={email.labels}
-            sourceType={effectiveSource}
-            existingGmailLogoUrl={email.existingGmailLogoUrl}
-            config={config}
-          />
-          <span
-            className={`truncate ${
-              email.unread ? 'font-semibold' : 'font-normal opacity-85'
-            }`}
-          >
-            {email.senderName}
-          </span>
-        </div>
-
-        {/* Subject + Independent Gmail Labels + Optional Category Badge + Snippet */}
-        <div className="flex flex-1 items-baseline gap-1.5 min-w-0">
-          <span
-            className={`truncate ${
-              email.unread ? 'font-semibold' : 'font-normal opacity-90'
-            }`}
-          >
-            {email.subject}
-          </span>
-
-          {/* Render ALL recognized or preserved native Gmail labels independently */}
-          {rawLabels.map((lblName) => {
-            const rule = matchedLabels.find((m) =>
-              doesLabelMatchRuleName(lblName, m.labelName)
-            );
-            if (rule && rule.showBadge === false) return null;
-            const badgeColor = rule
-              ? rule.color
-              : isDark
-              ? '#94A3B8'
-              : '#475569';
-            return (
+        {/* Responsive Body: stacked 2-line card on mobile, classic single-row Gmail on sm+ */}
+        <div className="flex flex-1 flex-col gap-1 min-w-0 sm:flex-row sm:items-center sm:gap-3">
+          {/* Sender Logo + Sender Name (+ mobile timestamp) */}
+          <div className="flex items-center justify-between gap-2 min-w-0 sm:w-48 sm:shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+              <SenderLogo
+                senderName={email.senderName}
+                senderEmail={email.senderEmail}
+                subject={email.subject}
+                labels={email.labels}
+                sourceType={effectiveSource}
+                existingGmailLogoUrl={email.existingGmailLogoUrl}
+                config={config}
+              />
               <span
-                key={lblName}
-                className="hidden sm:inline-flex items-center gap-1 shrink-0 rounded-[4px] px-1.5 py-[1px] text-[10.5px] font-semibold leading-tight"
-                style={{
-                  color: badgeColor,
-                  backgroundColor: hexToRgba(
-                    badgeColor,
-                    isDark ? 0.18 : 0.09
-                  ),
-                }}
-                title={`Gmail label: ${lblName}`}
+                className={`truncate ${
+                  email.unread ? 'font-semibold' : 'font-normal opacity-85'
+                }`}
               >
-                <Tag className="h-2.5 w-2.5 shrink-0" />
-                {lblName}
+                {email.senderName}
               </span>
-            );
-          })}
+            </div>
 
-          {!groupedMode && themed && config.showCategoryBadge && (
+            <div className="flex items-center gap-1.5 shrink-0 sm:hidden">
+              {email.hasAttachment && (
+                <Paperclip className="h-3 w-3 opacity-50" />
+              )}
+              <span
+                className={`text-[11px] tabular-nums ${
+                  email.unread ? 'font-semibold' : 'opacity-65'
+                }`}
+              >
+                {email.time}
+              </span>
+            </div>
+          </div>
+
+          {/* Subject + Independent Gmail Labels + Optional Category Badge + Snippet */}
+          <div className="flex flex-wrap sm:flex-nowrap flex-1 items-baseline gap-x-1.5 gap-y-1 min-w-0">
             <span
-              className="hidden sm:inline shrink-0 text-[11px] font-medium"
-              style={{
-                color: tintedLabel ? catColor : catColor,
-              }}
+              className={`truncate max-w-full sm:max-w-none ${
+                email.unread ? 'font-semibold' : 'font-normal opacity-90'
+              }`}
             >
-              · {catLabel}
+              {email.subject}
             </span>
-          )}
 
-          <span className="hidden lg:inline truncate text-xs opacity-55">
-            — {email.snippet}
-          </span>
+            {/* Render ALL recognized or preserved native Gmail labels independently */}
+            {rawLabels.map((lblName) => {
+              const rule = matchedLabels.find((m) =>
+                doesLabelMatchRuleName(lblName, m.labelName)
+              );
+              if (rule && rule.showBadge === false) return null;
+              const badgeColor = rule
+                ? rule.color
+                : isDark
+                ? '#94A3B8'
+                : '#475569';
+              return (
+                <span
+                  key={lblName}
+                  className="inline-flex items-center gap-1 shrink-0 rounded-[4px] px-1.5 py-[1px] text-[10.5px] font-semibold leading-tight"
+                  style={{
+                    color: badgeColor,
+                    backgroundColor: hexToRgba(
+                      badgeColor,
+                      isDark ? 0.18 : 0.09
+                    ),
+                  }}
+                  title={`Gmail label: ${lblName}`}
+                >
+                  <Tag className="h-2.5 w-2.5 shrink-0" />
+                  {lblName}
+                </span>
+              );
+            })}
+
+            {!groupedMode && themed && config.showCategoryBadge && (
+              <span
+                className="inline shrink-0 text-[11px] font-medium"
+                style={{
+                  color: tintedLabel ? catColor : catColor,
+                }}
+              >
+                · {catLabel}
+              </span>
+            )}
+
+            <span className="hidden lg:inline truncate text-xs opacity-55">
+              — {email.snippet}
+            </span>
+          </div>
+
+          <p className="sm:hidden truncate text-[11.5px] opacity-60">
+            {email.snippet}
+          </p>
         </div>
 
-        {/* Attachment + Time */}
-        <div className="flex items-center gap-2.5 shrink-0 pl-2">
+        {/* Desktop Attachment + Time */}
+        <div className="hidden sm:flex items-center gap-2.5 shrink-0 pl-2">
           {email.hasAttachment && <Paperclip className="h-3.5 w-3.5 opacity-50" />}
           <span
             className={`text-xs tabular-nums ${
@@ -666,7 +691,7 @@ export function GmailPreview({
                 })}
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer">
                   <input
                     type="checkbox"
@@ -699,15 +724,33 @@ export function GmailPreview({
       >
         {/* Gmail Search Header */}
         <div
-          className={`flex items-center justify-between gap-4 border-b px-4 py-2.5 ${
+          className={`flex items-center justify-between gap-2 sm:gap-4 border-b px-3 sm:px-4 py-2.5 ${
             isDark
               ? 'border-zinc-800 bg-[#18181B]'
               : 'border-slate-200/80 bg-[#F6F8FC]'
           }`}
         >
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="flex items-center gap-2 shrink-0">
-              <svg width="22" height="16" viewBox="0 0 24 18" aria-hidden="true">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setMobileRailOpen((v) => !v)}
+              aria-label={mobileRailOpen ? 'Close Gmail folders and labels' : 'Open Gmail folders and labels'}
+              aria-expanded={mobileRailOpen}
+              className={`md:hidden inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                isDark
+                  ? 'text-zinc-300 hover:bg-zinc-800'
+                  : 'text-slate-700 hover:bg-slate-200/70'
+              }`}
+            >
+              {mobileRailOpen ? (
+                <X className="h-4 w-4" />
+              ) : (
+                <Menu className="h-4 w-4" />
+              )}
+            </button>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <svg width="20" height="15" viewBox="0 0 24 18" aria-hidden="true">
                 <path
                   fill="#EA4335"
                   d="M2 18h3V9l7 5 7-5v9h3V3.5C22 1.6 19.8.5 18.2 1.7L12 6.3 5.8 1.7C4.2.5 2 1.6 2 3.5V18z"
@@ -715,13 +758,13 @@ export function GmailPreview({
                 <path fill="#4285F4" d="M2 18h3V9L2 6.8V18z" />
                 <path fill="#34A853" d="M19 18h3V6.8L19 9v9z" />
               </svg>
-              <span className="font-display text-sm font-semibold tracking-tight">
+              <span className="hidden sm:inline font-display text-sm font-semibold tracking-tight">
                 Gmail
               </span>
             </div>
 
             <div
-              className={`flex items-center gap-2 rounded-lg px-3 py-1.5 w-full max-w-md border ${
+              className={`flex items-center gap-2 rounded-lg px-2.5 sm:px-3 py-1.5 w-full max-w-md min-w-0 border ${
                 isDark
                   ? 'border-zinc-700 bg-zinc-900 text-zinc-100'
                   : 'border-slate-200 bg-[#EAF1FB] text-slate-800'
@@ -732,8 +775,8 @@ export function GmailPreview({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search sender, domain, Gmail label, or category"
-                className="w-full bg-transparent text-xs focus:outline-none placeholder:opacity-65"
+                placeholder="Search sender, domain, or label"
+                className="w-full min-w-0 bg-transparent text-xs focus:outline-none placeholder:opacity-65"
               />
             </div>
           </div>
@@ -751,8 +794,84 @@ export function GmailPreview({
           </div>
         </div>
 
+        {/* Mobile Folders & Existing Gmail Labels Drawer */}
+        {mobileRailOpen && (
+          <div
+            className={`md:hidden border-b px-3 py-3 flex flex-col gap-3 ${
+              isDark
+                ? 'border-zinc-800 bg-[#141417]'
+                : 'border-slate-200/80 bg-[#F6F8FC]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenEmailId(null);
+                  setActiveFilter('all');
+                  setActiveLabel(null);
+                  setMobileRailOpen(false);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  activeFilter === 'all' && !activeLabel && !openEmailId
+                    ? isDark
+                      ? 'bg-blue-500/20 text-blue-300'
+                      : 'bg-[#D3E3FD] text-[#041E49]'
+                    : isDark
+                    ? 'bg-zinc-900 text-zinc-300'
+                    : 'bg-white text-slate-700 border border-slate-200'
+                }`}
+              >
+                <Inbox className="h-3.5 w-3.5" />
+                Inbox ({unreadCountBySource('all')})
+              </button>
+              {config.labelRules.map((lr) => {
+                const isLblActive =
+                  activeLabel?.toLowerCase() === lr.labelName.toLowerCase() &&
+                  !openEmailId;
+                return (
+                  <button
+                    key={lr.id}
+                    type="button"
+                    onClick={() => {
+                      setOpenEmailId(null);
+                      setActiveFilter('all');
+                      setActiveLabel(isLblActive ? null : lr.labelName);
+                      setMobileRailOpen(false);
+                    }}
+                    style={
+                      isLblActive
+                        ? {
+                            backgroundColor: hexToRgba(
+                              lr.color,
+                              isDark ? 0.24 : 0.14
+                            ),
+                            borderColor: hexToRgba(lr.color, 0.4),
+                          }
+                        : undefined
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      isLblActive
+                        ? ''
+                        : isDark
+                        ? 'border-zinc-800 bg-zinc-900 text-zinc-300'
+                        : 'border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    <Tag className="h-3 w-3 shrink-0" style={{ color: lr.color }} />
+                    <span>{lr.labelName}</span>
+                    <span className="tabular-nums opacity-65">
+                      {countByLabel(lr.labelName)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Gmail Body: Compact Rail + Inbox List or Reader */}
-        <div className="flex min-h-[580px]">
+        <div className="flex min-h-[420px] sm:min-h-[580px]">
           {/* Left Gmail Rail */}
           <aside
             className={`hidden md:flex w-52 shrink-0 flex-col gap-1 border-r p-3 ${
@@ -917,12 +1036,12 @@ export function GmailPreview({
                 );
 
                 return (
-                  <div className="flex flex-col h-full p-5">
-                    <div className="flex items-center justify-between gap-3 pb-4">
+                  <div className="flex flex-col h-full p-3.5 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 sm:pb-4">
                       <button
                         type="button"
                         onClick={() => setOpenEmailId(null)}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                           isDark
                             ? 'text-zinc-300 hover:bg-zinc-800'
                             : 'text-slate-700 hover:bg-slate-100'
@@ -936,7 +1055,7 @@ export function GmailPreview({
                         <button
                           type="button"
                           onClick={() => onToggleRead(openEmail.id)}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                             isDark
                               ? 'text-zinc-300 hover:bg-zinc-800'
                               : 'text-slate-700 hover:bg-slate-100'
@@ -960,7 +1079,7 @@ export function GmailPreview({
                             onDeleteEmail(openEmail.id);
                             setOpenEmailId(null);
                           }}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-red-600 transition-colors ${
+                          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-600 transition-colors ${
                             isDark ? 'hover:bg-zinc-800' : 'hover:bg-red-50'
                           }`}
                         >
@@ -984,7 +1103,7 @@ export function GmailPreview({
                       }}
                     >
                       <div
-                        className="border-b px-6 py-4 flex flex-col gap-3"
+                        className="border-b px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col gap-2.5 sm:gap-3"
                         style={{
                           borderColor: themed
                             ? hexToRgba(catColor, isDark ? 0.24 : 0.16)
@@ -1007,7 +1126,7 @@ export function GmailPreview({
                           <span className="opacity-40" aria-hidden="true">
                             ·
                           </span>
-                          <span className="font-mono opacity-65">
+                          <span className="font-mono opacity-65 break-all sm:break-normal">
                             {extractDomainFromEmail(openEmail.senderEmail)}
                           </span>
 
@@ -1039,14 +1158,14 @@ export function GmailPreview({
                           })}
                         </div>
 
-                        <h2 className="font-display text-lg font-semibold leading-snug">
+                        <h2 className="font-display text-base sm:text-lg font-semibold leading-snug">
                           {openEmail.subject}
                         </h2>
                       </div>
 
-                      <div className="p-6 flex flex-col gap-5">
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-4 sm:p-6 flex flex-col gap-4 sm:gap-5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+                          <div className="flex items-start sm:items-center gap-3 min-w-0">
                             <SenderLogo
                               senderName={openEmail.senderName}
                               senderEmail={openEmail.senderEmail}
@@ -1058,27 +1177,27 @@ export function GmailPreview({
                               sizeOverride={36}
                             />
                             <div className="min-w-0">
-                              <div className="flex items-center gap-2 text-sm">
-                                <span className="font-semibold truncate">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                                <span className="font-semibold">
                                   {openEmail.senderName}
                                 </span>
-                                <span className="font-mono text-xs opacity-60 truncate">
+                                <span className="font-mono text-xs opacity-60 break-all sm:truncate">
                                   &lt;{openEmail.senderEmail}&gt;
                                 </span>
                               </div>
-                              <div className="text-xs opacity-60">
+                              <div className="text-xs opacity-60 mt-0.5">
                                 to me · Verified sender identity &amp; {catLabel} theme
                               </div>
                             </div>
                           </div>
 
-                          <span className="text-xs opacity-65 tabular-nums shrink-0">
+                          <span className="text-xs opacity-65 tabular-nums shrink-0 self-end sm:self-center">
                             {openEmail.time}
                           </span>
                         </div>
 
                         <div
-                          className={`border-t pt-5 flex flex-col gap-3 text-sm leading-relaxed ${
+                          className={`border-t pt-4 sm:pt-5 flex flex-col gap-3 text-sm leading-relaxed ${
                             isDark
                               ? 'border-zinc-800 text-zinc-300'
                               : 'border-slate-200/70 text-slate-700'
@@ -1098,11 +1217,11 @@ export function GmailPreview({
               <>
                 {/* Horizontal Category Filter Bar */}
                 <div
-                  className={`flex items-center justify-between border-b px-3 ${
+                  className={`flex items-center justify-between gap-2 border-b px-2 sm:px-3 ${
                     isDark ? 'border-zinc-800' : 'border-slate-100'
                   }`}
                 >
-                  <div className="flex items-center gap-1 overflow-x-auto">
+                  <div className="flex items-center gap-1 overflow-x-auto min-w-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -1171,24 +1290,28 @@ export function GmailPreview({
                       setActiveFilter('all');
                       setActiveLabel(null);
                     }}
-                    className="hidden sm:inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] opacity-65 hover:opacity-100 transition-opacity shrink-0"
+                    className={`${
+                      searchQuery || activeFilter !== 'all' || activeLabel
+                        ? 'inline-flex'
+                        : 'hidden sm:inline-flex'
+                    } items-center gap-1 rounded px-2 py-1 text-[11px] opacity-65 hover:opacity-100 transition-opacity shrink-0`}
                     title="Reset search and filters"
                   >
                     <RotateCw className="h-3 w-3" />
-                    Reset
+                    <span className="hidden sm:inline">Reset</span>
                   </button>
                 </div>
 
                 {/* Email Content Area */}
                 {filteredEmails.length === 0 ? (
-                  <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
+                  <div className="flex flex-1 flex-col items-center justify-center p-8 sm:p-10 text-center">
                     <p className="text-sm font-medium">No matching conversations</p>
                     <p className="mt-1 text-xs opacity-65">
                       Clear your search/category filter or simulate a new incoming email above.
                     </p>
                   </div>
                 ) : config.groupingMode === 'grouped' ? (
-                  <div className="flex flex-col gap-4 p-4">
+                  <div className="flex flex-col gap-3 p-2.5 sm:gap-4 sm:p-4">
                     {ALL_CATEGORIES.map((source) => {
                       const groupEmails = filteredEmails.filter(
                         (e) => getEffectiveSource(e) === source
@@ -1212,7 +1335,7 @@ export function GmailPreview({
                           }}
                         >
                           <div
-                            className="flex items-center justify-between gap-3 border-b px-4 py-2.5"
+                            className="flex items-center justify-between gap-3 border-b px-3 sm:px-4 py-2 sm:py-2.5"
                             style={{
                               backgroundColor: themed
                                 ? hexToRgba(catColor, isDark ? 0.16 : 0.08)

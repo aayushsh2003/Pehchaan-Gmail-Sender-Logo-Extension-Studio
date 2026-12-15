@@ -130,6 +130,34 @@ export function generateExtensionFiles(
   const backgroundJs = `// Pehchaan Service Worker (Manifest V3)
 const DEFAULT_PREFS = ${JSON.stringify(defaultPrefsObj, null, 2)};
 const DEFAULT_RULES = ${JSON.stringify(defaultRulesPayload, null, 2)};
+const ALL_CATEGORY_KEYS = ['exams', 'banking', 'learning', 'website', 'transactional', 'social', 'promotional', 'personal'];
+
+function syncPresetRules(existingCustom) {
+  const list = Array.isArray(existingCustom) ? existingCustom : [];
+  const synced = list.map((r) => {
+    if (r && r.isPreset && (!r.logoMode || r.logoMode === 'preset')) {
+      const canonical = DEFAULT_RULES.customRules.find(
+        (p) =>
+          (p.id && r.id && p.id === r.id) ||
+          (!(r.senderEmail || '') && !(p.senderEmail || '') && (r.domain || '').toLowerCase() === (p.domain || '').toLowerCase())
+      );
+      if (canonical) {
+        return { ...canonical, enabled: r.enabled !== false };
+      }
+    }
+    return r;
+  });
+  return [
+    ...synced,
+    ...DEFAULT_RULES.customRules.filter((preset) =>
+      !synced.some(
+        (r) =>
+          (r.senderEmail || '') === (preset.senderEmail || '') &&
+          (r.domain || '').toLowerCase() === (preset.domain || '').toLowerCase()
+      )
+    )
+  ];
+}
 
 chrome.runtime.onInstalled.addListener(async () => {
   try {
@@ -143,30 +171,14 @@ chrome.runtime.onInstalled.addListener(async () => {
         ...(prevPrefs.categoryColors || {})
       },
       enabledCategories: Array.isArray(prevPrefs.enabledCategories) && prevPrefs.enabledCategories.length > 0
-        ? Array.from(new Set([...prevPrefs.enabledCategories, 'banking', 'learning', 'website']))
+        ? Array.from(new Set([...prevPrefs.enabledCategories, ...ALL_CATEGORY_KEYS]))
         : DEFAULT_PREFS.enabledCategories
     };
     await chrome.storage.sync.set({ pehchaanPrefs: mergedPrefs });
 
     const localData = await chrome.storage.local.get('pehchaanRules');
     const prevRules = localData.pehchaanRules || {};
-    const existingCustom = Array.isArray(prevRules.customRules)
-      ? prevRules.customRules.map((r) =>
-          r && r.id === 'preset-gate' && r.sourceType === 'exams'
-            ? { ...r, sourceType: 'learning' }
-            : r
-        )
-      : [];
-    const mergedCustom = [
-      ...existingCustom,
-      ...DEFAULT_RULES.customRules.filter((preset) =>
-        !existingCustom.some(
-          (r) =>
-            (r.senderEmail || '') === (preset.senderEmail || '') &&
-            (r.domain || '').toLowerCase() === (preset.domain || '').toLowerCase()
-        )
-      )
-    ];
+    const mergedCustom = syncPresetRules(prevRules.customRules);
 
     const existingLabels = Array.isArray(prevRules.labelRules) ? prevRules.labelRules : [];
     const mergedLabels = [
@@ -361,13 +373,60 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
   let rulesRevision = 1;
 
   let debounceTimer = null;
+  let routeTimers = [];
   let rafId = null;
   let observer = null;
   let isMutating = false;
+  const ownAttrChanges = new WeakMap();
 
-  const RECRUITMENT_EXAM_INTENT_RE = /(admit card|hall ticket|exam registration|exam city|roll no|recruitment|probationary officer|clerk|apprentice|shortlisted|interview call|crpd)/i;
+  const ALL_CATEGORY_KEYS = ['exams', 'banking', 'learning', 'website', 'transactional', 'social', 'promotional', 'personal'];
+  const RECRUITMENT_EXAM_INTENT_RE = /(admit card|hall ticket|call letter|exam registration|exam city|city intimation|intimation slip|preliminary exam|recruitment|crpd@|roll no|\\botr\\b|one time registration|\\bcbt\\b|answer key|score\\s*card|\\bdsssb\\b|\\brssb\\b|\\brsmssb\\b|\\bdigialm\\b|\\bctet\\b|\\bupsc\\b|\\bssc\\b|\\bibps\\b|\\brrb\\b|\\bntpc\\b|\\bisro\\b|\\bbarc\\b|(?:otp|one[- ]time password|verification code).{0,60}\\b(?:exam|exams|examination|registration|otr|candidate|exam portal|application portal|recruitment portal|dsssb|rssb|rsmssb|ssc|rrb|ibps|isro|barc|gate|digialm)\\b|\\b(?:exam|exams|examination|registration|otr|candidate|exam portal|application portal|recruitment portal|dsssb|rssb|rsmssb|ssc|rrb|ibps|isro|barc|gate|digialm)\\b.{0,60}(?:otp|one[- ]time password|verification code))/i;
+  const EXAM_RELAY_HOST_RE = /(?:^|\\.)(?:digialm\\.com|cdac\\.in|nta\\.ac\\.in|nic\\.in|gov\\.in|samarth\\.edu\\.in|swayam2\\.ac\\.in|iirs\\.gov\\.in)$/i;
+  const EXAM_RELAY_BRAND_TOKENS = [
+    { domainKey: 'dsssb.delhi.gov.in', pattern: /\\bdsssb\\b/i },
+    { domainKey: 'rrbcdg.gov.in', pattern: /\\brrb(?:\\s*(?:ntpc|je|alp|group|cen|apply))?\\b/i },
+    { domainKey: 'ssc.gov.in', pattern: /\\bssc\\b|\\bstaff selection commission\\b/i },
+    { domainKey: 'ibps.in', pattern: /\\bibps\\b/i },
+    { domainKey: 'rssb.rajasthan.gov.in', pattern: /\\b(?:rssb|rsmssb)\\b/i },
+    { domainKey: 'isro.gov.in', pattern: /\\b(?:isro|iirs)\\b/i },
+    { domainKey: 'barc.gov.in', pattern: /\\bbarc\\b/i },
+    { domainKey: 'aai.aero', pattern: /\\baai\\b|\\bairports authority of india\\b/i },
+    { domainKey: 'coalindia.in', pattern: /\\bcoal india\\b/i },
+    { domainKey: 'iocl.com', pattern: /\\b(?:indianoil|iocl)\\b/i },
+    { domainKey: 'mha.gov.in', pattern: /\\bintelligence bureau\\b/i },
+    { domainKey: 'sebi.gov.in', pattern: /\\bsebi\\b/i },
+    { domainKey: 'gate.iisc.ac.in', pattern: /\\b(?:gate|goaps)\\b/i },
+    { domainKey: 'nptel.ac.in', pattern: /\\b(?:nptel|swayam)\\b/i }
+  ];
   const GENERIC_GMAIL_AVATAR_RE = /(default-user|profile_mask|silhouette|anonymous|cleardot\\.gif|transparent\\.gif|spacer|gstatic\\.com\\/ui\\/v1\\/icons|gstatic\\.com\\/images\\/branding\\/product\\/|ui-avatars\\.com|\\/(?:star|important|attach|chevron|arrow|ic_)[a-z0-9_-]*\\.(?:png|svg|gif))/i;
   const NON_AVATAR_ALT_RE = /\\b(star|starred|important|attachment|collapse|expand|reply|forward|more options|snoozed)\\b/i;
+
+  function syncPresetRulesList(rawRules) {
+    const list = Array.isArray(rawRules) ? rawRules : [];
+    const synced = list.map((r) => {
+      if (r && r.isPreset && (!r.logoMode || r.logoMode === 'preset')) {
+        const canonical = DEFAULT_RULES.customRules.find(
+          (p) =>
+            (p.id && r.id && p.id === r.id) ||
+            (!(r.senderEmail || '') && !(p.senderEmail || '') && (r.domain || '').toLowerCase() === (p.domain || '').toLowerCase())
+        );
+        if (canonical) {
+          return { ...canonical, enabled: r.enabled !== false };
+        }
+      }
+      return r;
+    });
+    return [
+      ...synced,
+      ...DEFAULT_RULES.customRules.filter((preset) =>
+        !synced.some(
+          (r) =>
+            (r.senderEmail || '') === (preset.senderEmail || '') &&
+            (r.domain || '').toLowerCase() === (preset.domain || '').toLowerCase()
+        )
+      )
+    ];
+  }
 
   function extractFullHost(email) {
     if (!email) return '';
@@ -604,13 +663,27 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     return collectUniqueLabels(raw);
   }
 
+  function normalizeLabelForCompare(raw) {
+    return normalizeLabelText(raw)
+      .toLowerCase()
+      .replace(/\\bexams?\\s+registrations?\\b/g, 'exam registration');
+  }
+
   function doesLabelMatchRuleName(domLabel, ruleLabelName) {
     const cleanDom = normalizeLabelText(domLabel).toLowerCase();
     const cleanRule = normalizeLabelText(ruleLabelName).toLowerCase();
     if (!cleanDom || !cleanRule) return false;
     if (cleanDom === cleanRule) return true;
+    if (normalizeLabelForCompare(domLabel) === normalizeLabelForCompare(ruleLabelName)) {
+      return true;
+    }
     const stripped = cleanDom.replace(/(\\.\\.\\.|…)+$/, '').trim();
-    if (stripped.length >= 4 && cleanDom !== stripped && cleanRule.startsWith(stripped)) {
+    if (
+      stripped.length >= 4 &&
+      cleanDom !== stripped &&
+      (cleanRule.startsWith(stripped) ||
+        normalizeLabelForCompare(ruleLabelName).startsWith(stripped.replace(/\\bexams?\\b/g, 'exam')))
+    ) {
       return true;
     }
     return false;
@@ -631,8 +704,8 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     return matched;
   }
 
-  // Strictly match sender domains & official subdomain patterns (no weak keyword subject false positives)
-  function findKnownBrand(emailAddress) {
+  // Strictly match sender domains, official subdomains, and verified exam relay aliases (no personal webmail false positives)
+  function findKnownBrand(emailAddress, senderName, subjectText) {
     const domain = extractRootDomain(emailAddress);
     const fullHost = extractFullHost(emailAddress);
     if (!domain || !fullHost || PERSONAL_DOMAINS.has(domain)) return null;
@@ -645,7 +718,7 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     if (exact) return exact;
 
     const cleanedEmail = String(emailAddress || '').trim().toLowerCase();
-    return BUILTIN_BRANDS.find((b) =>
+    const patternMatch = BUILTIN_BRANDS.find((b) =>
       (Array.isArray(b.domainPatterns) && b.domainPatterns.some((pattern) => {
         try {
           return new RegExp(pattern, 'i').test(fullHost);
@@ -660,18 +733,32 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
           return false;
         }
       }))
-    ) || null;
+    );
+    if (patternMatch) return patternMatch;
+
+    if (EXAM_RELAY_HOST_RE.test(fullHost) && (senderName || subjectText)) {
+      const relayText = cleanedEmail + ' ' + (senderName || '') + ' ' + (subjectText || '');
+      for (let i = 0; i < EXAM_RELAY_BRAND_TOKENS.length; i++) {
+        const entry = EXAM_RELAY_BRAND_TOKENS[i];
+        if (entry.pattern.test(relayText)) {
+          const found = BUILTIN_BRANDS.find((b) => b.domain === entry.domainKey);
+          if (found) return found;
+        }
+      }
+    }
+
+    return null;
   }
 
   // Precedence: exact senderEmail > exact fullHost > root domain > subdomain/alias; user rule beats preset; higher priority wins
-  function findCustomRule(emailAddress) {
+  function findCustomRule(emailAddress, senderName, subjectText) {
     const rules = currentRules.customRules || [];
     if (!rules.length || !emailAddress) return null;
 
     const cleanedEmail = String(emailAddress).trim().toLowerCase();
     const domain = extractRootDomain(emailAddress);
     const fullHost = extractFullHost(emailAddress);
-    const known = findKnownBrand(emailAddress);
+    const known = findKnownBrand(emailAddress, senderName, subjectText);
 
     let bestRule = null;
     let bestScore = -1;
@@ -707,25 +794,27 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
   }
 
   function classifyCategory(emailAddress, senderName, subjectText, customRule, matchedLabels) {
-    if (customRule && customRule.sourceType) return customRule.sourceType;
+    if (customRule && !customRule.isPreset && customRule.sourceType) return customRule.sourceType;
     const domain = extractRootDomain(emailAddress);
     if (PERSONAL_DOMAINS.has(domain)) return 'personal';
 
     const text = ((emailAddress || '') + ' ' + (senderName || '') + ' ' + (subjectText || '')).toLowerCase();
-    const known = findKnownBrand(emailAddress);
-    if (known && known.defaultSource) {
-      if (known.defaultSource === 'banking' && RECRUITMENT_EXAM_INTENT_RE.test(text)) {
-        return 'exams';
-      }
-      return known.defaultSource;
+    const known = findKnownBrand(emailAddress, senderName, subjectText);
+    if (
+      ((customRule && customRule.sourceType === 'banking') || (known && known.defaultSource === 'banking')) &&
+      RECRUITMENT_EXAM_INTENT_RE.test(text)
+    ) {
+      return 'exams';
     }
+    if (customRule && customRule.sourceType) return customRule.sourceType;
+    if (known && known.defaultSource) return known.defaultSource;
 
-    if (/(admit card|hall ticket|exam registration|exam city|roll no|recruitment|ctet|upsc|ssc|ibps|rrb|isro|barc|gate|exam portal)/.test(text)) return 'exams';
-    if (/(upi|neft|rtgs|imps|e-statement|bank account|debited|credited|ifsc|netbanking|savings account|credit card statement)/.test(text)) return 'banking';
-    if (/(nptel|swayam|coursework|lecture|assignment|syllabus|certificate|coursera|edx)/.test(text)) return 'learning';
-    if (/(vercel|netlify|deployment|portfolio|aayush-ki-pehchan|domain renewal|dns|ssl certificate)/.test(text)) return 'website';
-    if (/(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|github|linkedin|figma|linear)/.test(text)) return 'social';
-    if (/(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|otp|account)/.test(text)) return 'transactional';
+    if (RECRUITMENT_EXAM_INTENT_RE.test(text) || /\\bexam portal\\b/.test(text)) return 'exams';
+    if (/(upi|neft|rtgs|imps|e-statement|bank account|debited|credited|ifsc|netbanking|savings account|credit card statement|passbook)/.test(text)) return 'banking';
+    if (/(nptel|swayam|gate|goaps|coursework|lecture|assignment|syllabus|certificate|coursera|edx|quiz)/.test(text)) return 'learning';
+    if (/(vercel|netlify|cloudflare|namecheap|deployment|portfolio|aayush-ki-pehchan|domain renewal|dns|ssl certificate|build succeeded)/.test(text)) return 'website';
+    if (/(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|github|linkedin|gitlab|figma|linear)/.test(text)) return 'social';
+    if (/(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|otp|one[- ]time password|verification code|security code|passcode|account)/.test(text)) return 'transactional';
 
     if (matchedLabels && matchedLabels.length > 0 && matchedLabels[0].targetSource) {
       return matchedLabels[0].targetSource;
@@ -999,12 +1088,12 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     }
   }
 
-  function createLogoElement(emailAddress, senderName, sourceType, matchedLabels, existingGmailLogoUrl) {
+  function createLogoElement(emailAddress, senderName, sourceType, matchedLabels, existingGmailLogoUrl, subjectText) {
     const domain = extractRootDomain(emailAddress);
     if (!domain) return null;
 
-    const customRule = findCustomRule(emailAddress);
-    const knownBrand = findKnownBrand(emailAddress);
+    const customRule = findCustomRule(emailAddress, senderName, subjectText);
+    const knownBrand = findKnownBrand(emailAddress, senderName, subjectText);
     const isPersonal = PERSONAL_DOMAINS.has(domain);
     const hasPriority1Logo = isGenuineGmailLogoUrl(existingGmailLogoUrl);
 
@@ -1075,13 +1164,25 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     return wrap;
   }
 
+  function markOwnAttr(node) {
+    if (node) ownAttrChanges.set(node, Date.now());
+  }
+
   function processRow(row) {
+    if (!row || !row.isConnected) return;
     if (!currentPrefs.enabled) {
       row.querySelectorAll('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge').forEach((el) => el.remove());
       row.removeAttribute('data-mb-native-logo');
-      row.style.backgroundColor = '';
+      row.removeAttribute('data-mb-sig');
+      if (row.style.backgroundColor) {
+        markOwnAttr(row);
+        row.style.backgroundColor = '';
+      }
       return;
     }
+
+    // Do not freeze signatures on hidden rows while viewing a thread; wait until Gmail displays the inbox again
+    if (row.offsetParent === null) return;
 
     const senderCell = row.querySelector('.yW') || row.querySelector('td.yX');
     if (!senderCell) return;
@@ -1099,7 +1200,8 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     const nativeRendered = Boolean(nativeLogo && nativeLogo.isRenderedVisible);
     const nativeUrl = nativeLogo ? nativeLogo.url : '';
 
-    const customRule = findCustomRule(emailAddress);
+    const customRule = findCustomRule(emailAddress, senderName, subjectText);
+    const isPersonal = PERSONAL_DOMAINS.has(extractRootDomain(emailAddress));
     const rowLabels = extractRowLabels(row);
     const matchedLabels = findMatchingLabelRules(rowLabels);
     const sourceType = classifyCategory(emailAddress, senderName, subjectText, customRule, matchedLabels);
@@ -1128,22 +1230,33 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
       currentPrefs.personalEmailMode
     ].join('|');
 
-    if (row.getAttribute('data-mb-sig') === sig) return;
+    const hasLogoDom = Boolean(senderCell.querySelector('.mb-logo-wrap'));
+    const hasPreservedNativeDom = row.getAttribute('data-mb-native-logo') === 'preserved' && nativeRendered;
+    const needsLogo = !nativeRendered && !(isPersonal && !customRule && !nativeUrl && currentPrefs.personalEmailMode === 'hide');
+    const needsCategoryBadge = Boolean(subjectNode && themed && currentPrefs.showCategoryBadge);
+    const hasCategoryBadgeDom = Boolean(subjectNode && subjectNode.querySelector('.mb-category-badge'));
+    const visibleLabelBadges = matchedLabels.filter((lr) => lr.showBadge !== false);
+    const hasLabelBadgesDom = visibleLabelBadges.length === 0 || Boolean(subjectNode && subjectNode.querySelector('.mb-label-wrap'));
+
+    const logoOk = nativeRendered ? (hasPreservedNativeDom && !hasLogoDom) : (!needsLogo || hasLogoDom);
+    const badgesOk = (!needsCategoryBadge || hasCategoryBadgeDom) && hasLabelBadgesDom;
+
+    // Only skip if signature matches AND our rendered logo + badges are still intact in the DOM
+    if (row.getAttribute('data-mb-sig') === sig && logoOk && badgesOk) return;
 
     isMutating = true;
     try {
       row.querySelectorAll('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge').forEach((el) => el.remove());
 
-      if (themed && currentPrefs.showRowTint) {
-        const isUnread = row.classList.contains('zE');
-        row.style.backgroundColor = hexToRgba(categoryColor, isUnread ? 0.055 : 0.02);
-      } else {
-        row.style.backgroundColor = '';
+      const nextBg = themed && currentPrefs.showRowTint
+        ? hexToRgba(categoryColor, row.classList.contains('zE') ? 0.055 : 0.02)
+        : '';
+      if (row.style.backgroundColor !== nextBg) {
+        markOwnAttr(row);
+        row.style.backgroundColor = nextBg;
       }
 
       if (subjectNode) {
-        // Render ALL matched Gmail label badges independently
-        const visibleLabelBadges = matchedLabels.filter((lr) => lr.showBadge !== false);
         if (visibleLabelBadges.length > 0) {
           const labelWrap = document.createElement('span');
           labelWrap.className = 'mb-label-wrap';
@@ -1168,19 +1281,21 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
       }
 
       if (nativeRendered) {
-        // Preserve Gmail's visible sender logo untouched — never overwrite or duplicate it
         row.setAttribute('data-mb-native-logo', 'preserved');
         row.setAttribute('data-mb-sig', sig);
         return;
       }
 
       row.removeAttribute('data-mb-native-logo');
-      const logoEl = createLogoElement(emailAddress, senderName, sourceType, matchedLabels, nativeUrl);
+      const logoEl = createLogoElement(emailAddress, senderName, sourceType, matchedLabels, nativeUrl, subjectText);
       row.setAttribute('data-mb-sig', sig);
       if (!logoEl) return;
       logoEl.setAttribute('data-mb-sig', sig);
 
-      senderCell.classList.add('mb-sender-cell');
+      if (!senderCell.classList.contains('mb-sender-cell')) {
+        markOwnAttr(senderCell);
+        senderCell.classList.add('mb-sender-cell');
+      }
       senderCell.insertBefore(logoEl, senderCell.firstChild);
     } finally {
       isMutating = false;
@@ -1200,6 +1315,7 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
 
     const senderNodes = document.querySelectorAll('[role="main"] span.gD[email], [role="main"] .kv [email], [role="main"] .kQ [email]');
     senderNodes.forEach((senderSpan) => {
+      if (!senderSpan.isConnected || senderSpan.offsetParent === null) return;
       const emailAddress = senderSpan.getAttribute('email');
       const senderName = senderSpan.getAttribute('name') || senderSpan.textContent || '';
       const messageCard = senderSpan.closest('.adn, .gs, .h7, .kv') || senderSpan.parentElement;
@@ -1207,7 +1323,8 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
       const nativeRendered = Boolean(nativeLogo && nativeLogo.isRenderedVisible);
       const nativeUrl = nativeLogo ? nativeLogo.url : '';
 
-      const customRule = findCustomRule(emailAddress);
+      const customRule = findCustomRule(emailAddress, senderName, subjectText);
+      const isPersonal = PERSONAL_DOMAINS.has(extractRootDomain(emailAddress));
       const sourceType = classifyCategory(emailAddress, senderName, subjectText, customRule, matchedLabels);
       const enabledCats = Array.isArray(currentPrefs.enabledCategories) ? currentPrefs.enabledCategories : [];
       const catAllowed = enabledCats.length === 0 || enabledCats.includes(sourceType);
@@ -1233,13 +1350,16 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
 
       const parent = senderSpan.parentElement;
       if (!parent) return;
-      if (parent.getAttribute('data-mb-thread-sig') === sig) return;
-
       const existing = parent.querySelector('.mb-logo-wrap');
+      const threadLogoOk = nativeRendered
+        ? (parent.getAttribute('data-mb-native-logo') === 'preserved' && !existing)
+        : (Boolean(existing) || (isPersonal && !customRule && !nativeUrl && currentPrefs.personalEmailMode === 'hide'));
+
+      if (parent.getAttribute('data-mb-thread-sig') === sig && threadLogoOk) return;
+
       isMutating = true;
       try {
         if (nativeRendered) {
-          // Gmail already displays a genuine sender/BIMI avatar on this message card — preserve it without duplicating
           if (existing) existing.remove();
           parent.setAttribute('data-mb-native-logo', 'preserved');
           parent.setAttribute('data-mb-thread-sig', sig);
@@ -1248,7 +1368,7 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
 
         parent.removeAttribute('data-mb-native-logo');
         if (existing) existing.remove();
-        const logoEl = createLogoElement(emailAddress, senderName, sourceType, matchedLabels, nativeUrl);
+        const logoEl = createLogoElement(emailAddress, senderName, sourceType, matchedLabels, nativeUrl, subjectText);
         parent.setAttribute('data-mb-thread-sig', sig);
         if (!logoEl) return;
         logoEl.setAttribute('data-mb-sig', sig);
@@ -1272,18 +1392,51 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
       debounceTimer = null;
       if (rafId) return;
       rafId = requestAnimationFrame(scanInbox);
-    }, 80);
+    }, 60);
+  }
+
+  function scheduleRouteRecoveryScans() {
+    routeTimers.forEach((t) => clearTimeout(t));
+    routeTimers = [];
+    scheduleScan();
+    [160, 450, 950].forEach((delay) => {
+      const id = setTimeout(() => {
+        if (!rafId) rafId = requestAnimationFrame(scanInbox);
+      }, delay);
+      routeTimers.push(id);
+    });
   }
 
   function isOwnMutation(mutations) {
     if (isMutating) return true;
+    const now = Date.now();
     return mutations.every((m) => {
       const target = m.target;
       if (target && target.nodeType === 1 && target.closest && target.closest('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge')) {
         return true;
       }
-      if (m.type === 'attributes' && m.attributeName && m.attributeName.startsWith('data-mb-')) {
-        return true;
+      if (m.type === 'attributes') {
+        if (m.attributeName && m.attributeName.startsWith('data-mb-')) {
+          return true;
+        }
+        if (target && ownAttrChanges.has(target) && (now - ownAttrChanges.get(target)) < 100) {
+          return true;
+        }
+      }
+      if (m.type === 'childList') {
+        const touched = [...Array.from(m.addedNodes || []), ...Array.from(m.removedNodes || [])];
+        if (
+          touched.length > 0 &&
+          touched.every(
+            (n) =>
+              n &&
+              n.nodeType === 1 &&
+              ((n.matches && n.matches('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge')) ||
+                (n.closest && n.closest('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge')))
+          )
+        ) {
+          return true;
+        }
       }
       return false;
     });
@@ -1293,11 +1446,23 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
     try {
       const syncData = await chrome.storage.sync.get(['pehchaanPrefs', 'pehchaanSettings']);
       const prefs = syncData.pehchaanPrefs || syncData.pehchaanSettings;
-      if (prefs) currentPrefs = { ...DEFAULT_PREFS, ...prefs };
+      if (prefs) {
+        currentPrefs = {
+          ...DEFAULT_PREFS,
+          ...prefs,
+          enabledCategories: Array.isArray(prefs.enabledCategories) && prefs.enabledCategories.length > 0
+            ? Array.from(new Set([...prefs.enabledCategories, ...ALL_CATEGORY_KEYS]))
+            : DEFAULT_PREFS.enabledCategories
+        };
+      }
 
       const localData = await chrome.storage.local.get(['pehchaanRules', LOGO_CACHE_KEY]);
       if (localData.pehchaanRules) {
-        currentRules = { ...DEFAULT_RULES, ...localData.pehchaanRules };
+        currentRules = {
+          ...DEFAULT_RULES,
+          ...localData.pehchaanRules,
+          customRules: syncPresetRulesList(localData.pehchaanRules.customRules)
+        };
       }
       if (localData[LOGO_CACHE_KEY] && typeof localData[LOGO_CACHE_KEY] === 'object') {
         persistentLogoCache = localData[LOGO_CACHE_KEY];
@@ -1307,8 +1472,12 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
       // Fallback safely to embedded defaults
     }
 
-    scheduleScan();
-    window.addEventListener('hashchange', scheduleScan);
+    scheduleRouteRecoveryScans();
+    window.addEventListener('hashchange', scheduleRouteRecoveryScans);
+    window.addEventListener('popstate', scheduleRouteRecoveryScans);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) scheduleRouteRecoveryScans();
+    });
 
     observer = new MutationObserver((mutations) => {
       if (isOwnMutation(mutations)) return;
@@ -1317,7 +1486,9 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
 
     observer.observe(document.body, {
       childList: true,
-      subtree: true
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style', 'class', 'hidden', 'aria-hidden']
     });
 
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -1329,23 +1500,30 @@ body[data-theme="dark"] .mb-logo-box[data-border="true"],
           el.removeAttribute('data-mb-thread-sig');
         });
         document.querySelectorAll('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge').forEach((el) => el.remove());
-        scheduleScan();
+        scheduleRouteRecoveryScans();
       }
       if (area === 'local' && changes.pehchaanRules) {
         rulesRevision += 1;
-        currentRules = { ...DEFAULT_RULES, ...(changes.pehchaanRules.newValue || {}) };
+        const nextRules = changes.pehchaanRules.newValue || {};
+        currentRules = {
+          ...DEFAULT_RULES,
+          ...nextRules,
+          customRules: syncPresetRulesList(nextRules.customRules)
+        };
         document.querySelectorAll('[data-mb-sig], [data-mb-thread-sig]').forEach((el) => {
           el.removeAttribute('data-mb-sig');
           el.removeAttribute('data-mb-thread-sig');
         });
         document.querySelectorAll('.mb-logo-wrap, .mb-label-wrap, .mb-category-badge').forEach((el) => el.remove());
-        scheduleScan();
+        scheduleRouteRecoveryScans();
       }
     });
 
     window.addEventListener('pagehide', () => {
       if (observer) observer.disconnect();
       if (debounceTimer) clearTimeout(debounceTimer);
+      routeTimers.forEach((t) => clearTimeout(t));
+      routeTimers = [];
       if (rafId) cancelAnimationFrame(rafId);
     });
   }

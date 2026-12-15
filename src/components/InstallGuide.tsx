@@ -54,10 +54,10 @@ export function InstallGuide({
   };
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
+    <div className="flex flex-col gap-6 sm:gap-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5 sm:pb-6">
         <div className="max-w-2xl">
-          <h2 className="font-display text-2xl font-semibold text-slate-900">
+          <h2 className="font-display text-xl sm:text-2xl font-semibold text-slate-900">
             Install Pehchaan v1.3.0 in Chrome, Brave, Arc, or Edge
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
@@ -77,7 +77,7 @@ export function InstallGuide({
       </div>
 
       {/* How Pehchaan Identifies Already-Placed Gmail Labels */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
         <div className="max-w-3xl">
           <h3 className="font-display text-base font-semibold text-slate-900">
             Independent Gmail existing-label recognition
@@ -141,7 +141,7 @@ export function InstallGuide({
       </section>
 
       {/* 5-Tier Logo Priority */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
         <div className="max-w-3xl">
           <h3 className="font-display text-base font-semibold text-slate-900">
             5-Tier Logo Priority &amp; Gmail Native Logo Preservation
@@ -178,7 +178,7 @@ export function InstallGuide({
       </section>
 
       {/* Verified 17 Indian Institutional Logo Registry with Provenance */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
         <div>
           <h3 className="font-display text-base font-semibold text-slate-900">
             Institutional Logo Registry ({INDIAN_ORGANIZATION_DOMAINS.length} Indian Organizations)
@@ -228,11 +228,11 @@ export function InstallGuide({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
         {STEPS.map((step) => (
           <div
             key={step.num}
-            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6"
+            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 sm:p-6"
           >
             <div>
               <span className="font-mono text-xs font-semibold text-blue-600 tabular-nums">
@@ -247,14 +247,14 @@ export function InstallGuide({
             </div>
 
             {step.num === '03.' && (
-              <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <code className="font-mono text-xs text-slate-800">
+              <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 min-w-0">
+                <code className="font-mono text-xs text-slate-800 truncate">
                   chrome://extensions
                 </code>
                 <button
                   type="button"
                   onClick={handleCopyUrl}
-                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-blue-600 hover:text-blue-700"
+                  className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-xs font-medium text-blue-600 hover:text-blue-700"
                 >
                   {copiedUrl ? (
                     <>
@@ -274,8 +274,8 @@ export function InstallGuide({
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-6">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
           <h3 className="font-display text-sm font-semibold text-slate-900">
             Privacy, permissions &amp; security
           </h3>
@@ -292,7 +292,7 @@ export function InstallGuide({
           </ul>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between gap-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 flex flex-col justify-between gap-4">
           <div>
             <h3 className="font-display text-sm font-semibold text-slate-900">
               Developer

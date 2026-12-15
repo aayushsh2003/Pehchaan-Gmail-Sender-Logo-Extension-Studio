@@ -160,6 +160,7 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     domain: 'ibps.in',
     domains: ['ibps.in', 'ibpsonline.ibps.in'],
     domainPatterns: ['^([a-z0-9-]+\\.)?ibps\\.in$'],
+    senderPatterns: ['^.*ibps.*@(?:[a-z0-9-]+\\.)?(digialm\\.com|ibps\\.in)$'],
     name: 'IBPS',
     bgColor: '#FFFFFF',
     fgColor: '#1E3A8A',
@@ -316,8 +317,19 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
   },
   'ssc.gov.in': {
     domain: 'ssc.gov.in',
-    domains: ['ssc.gov.in', 'ssc.nic.in', 'sscnr.net.in', 'sscsr.gov.in'],
-    domainPatterns: ['^ssc[a-z]*\\.(gov\\.in|nic\\.in|net\\.in|org)$'],
+    domains: [
+      'ssc.gov.in',
+      'ssc.nic.in',
+      'sscnr.net.in',
+      'sscsr.gov.in',
+      'sscer.org',
+      'sscwr.net',
+      'sscmpr.org',
+      'sscnwr.org',
+      'ssckkr.kar.nic.in',
+    ],
+    domainPatterns: ['^ssc[a-z0-9-]*\\.(gov\\.in|nic\\.in|net\\.in|org|net)$'],
+    senderPatterns: ['^.*ssc.*@(?:[a-z0-9-]+\\.)?(digialm\\.com|gov\\.in|nic\\.in)$'],
     name: 'SSC',
     bgColor: '#FFFFFF',
     fgColor: '#0F2942',
@@ -370,6 +382,7 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     domain: 'dsssb.delhi.gov.in',
     domains: ['dsssb.delhi.gov.in', 'dsssbonline.nic.in'],
     domainPatterns: ['^dsssb[a-z0-9-]*\\.(delhi\\.gov\\.in|nic\\.in)$'],
+    senderPatterns: ['^.*dsssb.*@(?:[a-z0-9-]+\\.)?(digialm\\.com|delhi\\.gov\\.in|nic\\.in)$'],
     name: 'DSSSB',
     bgColor: '#FFFFFF',
     fgColor: '#881337',
@@ -408,6 +421,7 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     domain: 'rssb.rajasthan.gov.in',
     domains: ['rssb.rajasthan.gov.in', 'rsmssb.rajasthan.gov.in'],
     domainPatterns: ['^(rssb|rsmssb)\\.rajasthan\\.gov\\.in$'],
+    senderPatterns: ['^.*(rssb|rsmssb).*@(?:[a-z0-9-]+\\.)?(digialm\\.com|rajasthan\\.gov\\.in|nic\\.in)$'],
     name: 'RSSB',
     bgColor: '#9A3412',
     fgColor: '#FFFFFF',
@@ -453,8 +467,24 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
       'rrbmumbai.gov.in',
       'rrbkolkata.gov.in',
       'rrballahabad.gov.in',
+      'rrbchennai.gov.in',
+      'rrbpatna.gov.in',
+      'rrbbpl.gov.in',
+      'rrbsecunderabad.gov.in',
+      'rrbahmedabad.gov.in',
+      'rrbbilaspur.gov.in',
+      'rrbgkp.gov.in',
+      'rrbguwahati.gov.in',
+      'rrbjammu.nic.in',
+      'rrbmalda.gov.in',
+      'rrbmuzaffarpur.gov.in',
+      'rrbranchi.gov.in',
+      'rrbsiliguri.gov.in',
+      'rrbthiruvananthapuram.gov.in',
+      'rrbonlinereg.in',
     ],
-    domainPatterns: ['^rrb[a-z0-9-]*\\.(gov\\.in|nic\\.in)$'],
+    domainPatterns: ['^rrb[a-z0-9-]*\\.(gov\\.in|nic\\.in|in)$'],
+    senderPatterns: ['^.*rrb.*@(?:[a-z0-9-]+\\.)?(digialm\\.com|gov\\.in|nic\\.in|in)$'],
     name: 'RRB JE',
     bgColor: '#B91C1C',
     fgColor: '#FFFFFF',
@@ -493,13 +523,19 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     domain: 'isro.gov.in',
     domains: [
       'isro.gov.in',
+      'iirs.gov.in',
+      'elearning.iirs.gov.in',
       'vssc.gov.in',
       'sac.gov.in',
       'ursc.gov.in',
+      'sdsc.gov.in',
+      'lpsc.gov.in',
+      'nrsc.gov.in',
       'iprc.gov.in',
       'shar.gov.in',
     ],
-    domainPatterns: ['^([a-z0-9-]+\\.)?(isro|vssc|sac|ursc)\\.gov\\.in$'],
+    domainPatterns: ['^([a-z0-9-]+\\.)?(isro|iirs|vssc|sac|ursc|sdsc|lpsc|nrsc)\\.gov\\.in$'],
+    senderPatterns: ['^.*(isro|iirs).*@(?:[a-z0-9-]+\\.)?(digialm\\.com|gov\\.in)$'],
     name: 'ISRO',
     bgColor: '#FFFFFF',
     fgColor: '#FF6B00',
@@ -543,6 +579,7 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     domain: 'barc.gov.in',
     domains: ['barc.gov.in', 'barconlineexam.com'],
     domainPatterns: ['^([a-z0-9-]+\\.)?(barc\\.gov\\.in|barconlineexam\\.com)$'],
+    senderPatterns: ['^.*barc.*@(?:[a-z0-9-]+\\.)?(digialm\\.com|gov\\.in)$'],
     name: 'BARC',
     bgColor: '#0F4C5C',
     fgColor: '#5EEAD4',
@@ -1336,11 +1373,36 @@ export function isGenuineGmailLogoUrl(url: string | undefined): boolean {
   return true;
 }
 
+const EXAM_RELAY_HOST_RE =
+  /(?:^|\.)(?:digialm\.com|cdac\.in|nta\.ac\.in|nic\.in|gov\.in|samarth\.edu\.in|swayam2\.ac\.in|iirs\.gov\.in)$/i;
+
+const EXAM_RELAY_BRAND_TOKENS: Array<{ domainKey: string; pattern: RegExp }> = [
+  { domainKey: 'dsssb.delhi.gov.in', pattern: /\bdsssb\b/i },
+  { domainKey: 'rrbcdg.gov.in', pattern: /\brrb(?:\s*(?:ntpc|je|alp|group|cen|apply))?\b/i },
+  { domainKey: 'ssc.gov.in', pattern: /\bssc\b|\bstaff selection commission\b/i },
+  { domainKey: 'ibps.in', pattern: /\bibps\b/i },
+  { domainKey: 'rssb.rajasthan.gov.in', pattern: /\b(?:rssb|rsmssb)\b/i },
+  { domainKey: 'isro.gov.in', pattern: /\b(?:isro|iirs)\b/i },
+  { domainKey: 'barc.gov.in', pattern: /\bbarc\b/i },
+  { domainKey: 'aai.aero', pattern: /\baai\b|\bairports authority of india\b/i },
+  { domainKey: 'coalindia.in', pattern: /\bcoal india\b/i },
+  { domainKey: 'iocl.com', pattern: /\b(?:indianoil|iocl)\b/i },
+  { domainKey: 'mha.gov.in', pattern: /\bintelligence bureau\b/i },
+  { domainKey: 'sebi.gov.in', pattern: /\bsebi\b/i },
+  { domainKey: 'gate.iisc.ac.in', pattern: /\b(?:gate|goaps)\b/i },
+  { domainKey: 'nptel.ac.in', pattern: /\b(?:nptel|swayam)\b/i },
+];
+
 /**
- * Matches sender against verified domain & official subdomain patterns ONLY.
- * Never infers an organization solely from a weak keyword inside email subjects.
+ * Matches sender against verified domain, official subdomain, and portal sender patterns.
+ * For shared exam/govt relay hosts (like mail.digialm.com / nic.in), resolves strict board acronyms
+ * from the relay sender display name / subject without matching personal webmail.
  */
-export function findKnownBrand(senderEmail: string): BrandDefinition | undefined {
+export function findKnownBrand(
+  senderEmail: string,
+  senderName = '',
+  subject = ''
+): BrandDefinition | undefined {
   const domain = extractDomainFromEmail(senderEmail);
   const fullHost = extractFullHostFromEmail(senderEmail);
   if (!domain || !fullHost) return undefined;
@@ -1362,7 +1424,7 @@ export function findKnownBrand(senderEmail: string): BrandDefinition | undefined
   if (explicitMatch) return explicitMatch;
 
   const cleanedEmail = senderEmail.trim().toLowerCase();
-  return allBrands.find(
+  const patternMatch = allBrands.find(
     (b) =>
       b.domainPatterns?.some((pattern) => {
         try {
@@ -1379,6 +1441,18 @@ export function findKnownBrand(senderEmail: string): BrandDefinition | undefined
         }
       })
   );
+  if (patternMatch) return patternMatch;
+
+  if (EXAM_RELAY_HOST_RE.test(fullHost) && (senderName || subject)) {
+    const relayText = `${cleanedEmail} ${senderName} ${subject}`;
+    for (const entry of EXAM_RELAY_BRAND_TOKENS) {
+      if (entry.pattern.test(relayText) && KNOWN_BRANDS[entry.domainKey]) {
+        return KNOWN_BRANDS[entry.domainKey];
+      }
+    }
+  }
+
+  return undefined;
 }
 
 /**
@@ -1390,13 +1464,15 @@ export function findKnownBrand(senderEmail: string): BrandDefinition | undefined
  */
 export function findMatchingCustomRule(
   senderEmail: string,
-  customRules: CustomDomainRule[] = []
+  customRules: CustomDomainRule[] = [],
+  senderName = '',
+  subject = ''
 ): CustomDomainRule | undefined {
   if (!customRules.length) return undefined;
   const cleanedEmail = senderEmail.trim().toLowerCase();
   const domain = extractDomainFromEmail(senderEmail);
   const fullHost = extractFullHostFromEmail(senderEmail);
-  const knownBrand = findKnownBrand(senderEmail);
+  const knownBrand = findKnownBrand(senderEmail, senderName, subject);
 
   const scored: { rule: CustomDomainRule; score: number }[] = [];
 
@@ -1441,15 +1517,31 @@ function normalizeLabelText(raw: string): string {
     .trim();
 }
 
+function normalizeLabelForCompare(raw: string): string {
+  return normalizeLabelText(raw)
+    .toLowerCase()
+    .replace(/\bexams?\s+registrations?\b/g, 'exam registration');
+}
+
 export function doesLabelMatchRuleName(domLabel: string, ruleLabelName: string): boolean {
   const cleanDom = normalizeLabelText(domLabel).toLowerCase();
   const cleanRule = ruleLabelName.replace(/\s+/g, ' ').trim().toLowerCase();
   if (!cleanDom || !cleanRule) return false;
   if (cleanDom === cleanRule) return true;
+  if (normalizeLabelForCompare(domLabel) === normalizeLabelForCompare(ruleLabelName)) {
+    return true;
+  }
 
-  // Handle truncated Gmail label chips (e.g. "Exam Registr..." or "Aayush ki Me…")
+  // Handle truncated Gmail label chips (e.g. "Exam Registr..." or "Exams Registr…")
   const stripped = cleanDom.replace(/(\.\.\.|…)+$/, '').trim();
-  if (stripped.length >= 4 && cleanDom !== stripped && cleanRule.startsWith(stripped)) {
+  if (
+    stripped.length >= 4 &&
+    cleanDom !== stripped &&
+    (cleanRule.startsWith(stripped) ||
+      normalizeLabelForCompare(ruleLabelName).startsWith(
+        stripped.replace(/\bexams?\b/g, 'exam')
+      ))
+  ) {
     return true;
   }
   return false;
@@ -1483,7 +1575,7 @@ export function findMatchingLabelRule(
 }
 
 const RECRUITMENT_EXAM_INTENT_RE =
-  /(admit card|hall ticket|call letter|exam registration|exam city|preliminary exam|recruitment|crpd@|roll no|ctet|upsc|ssc|ibps|rrb|isro|barc)/i;
+  /(admit card|hall ticket|call letter|exam registration|exam city|city intimation|intimation slip|preliminary exam|recruitment|crpd@|roll no|\botr\b|one time registration|\bcbt\b|answer key|score\s*card|\bdsssb\b|\brssb\b|\brsmssb\b|\bdigialm\b|\bctet\b|\bupsc\b|\bssc\b|\bibps\b|\brrb\b|\bntpc\b|\bisro\b|\bbarc\b|(?:otp|one[- ]time password|verification code).{0,60}\b(?:exam|exams|examination|registration|otr|candidate|exam portal|application portal|recruitment portal|dsssb|rssb|rsmssb|ssc|rrb|ibps|isro|barc|gate|digialm)\b|\b(?:exam|exams|examination|registration|otr|candidate|exam portal|application portal|recruitment portal|dsssb|rssb|rsmssb|ssc|rrb|ibps|isro|barc|gate|digialm)\b.{0,60}(?:otp|one[- ]time password|verification code))/i;
 
 export function classifyEmailSource(
   senderEmail: string,
@@ -1494,7 +1586,12 @@ export function classifyEmailSource(
   senderName = ''
 ): EmailSourceType {
   // 1. Explicit user-created/edited custom rule category assignment always wins
-  const customMatch = findMatchingCustomRule(senderEmail, customRules);
+  const customMatch = findMatchingCustomRule(
+    senderEmail,
+    customRules,
+    senderName,
+    subject
+  );
   if (customMatch && !customMatch.isPreset && customMatch.sourceType) {
     return customMatch.sourceType;
   }
@@ -1505,7 +1602,7 @@ export function classifyEmailSource(
   }
 
   const text = `${senderEmail} ${senderName} ${subject}`.toLowerCase();
-  const brand = findKnownBrand(senderEmail);
+  const brand = findKnownBrand(senderEmail, senderName, subject);
 
   // Banking organizations sending recruitment/examination alerts (e.g. crpd@sbi.co.in)
   // preserve Banking brand identity while classifying recruitment mail under Exams & Government.
@@ -1563,7 +1660,7 @@ export function classifyEmailSource(
   }
 
   if (
-    /(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|otp|account)/.test(
+    /(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|otp|one[- ]time password|verification code|security code|passcode|account)/.test(
       text
     )
   ) {
@@ -1584,7 +1681,12 @@ export function resolveEmailSource(
   customRules: CustomDomainRule[] = [],
   labelRules: GmailLabelRule[] = []
 ): EmailSourceType {
-  const customMatch = findMatchingCustomRule(email.senderEmail, customRules);
+  const customMatch = findMatchingCustomRule(
+    email.senderEmail,
+    customRules,
+    email.senderName,
+    email.subject
+  );
   if (customMatch && !customMatch.isPreset && customMatch.sourceType) {
     return customMatch.sourceType;
   }
@@ -1593,7 +1695,7 @@ export function resolveEmailSource(
     return 'personal';
   }
 
-  const known = findKnownBrand(email.senderEmail);
+  const known = findKnownBrand(email.senderEmail, email.senderName, email.subject);
   const text = `${email.senderEmail} ${email.senderName} ${email.subject}`.toLowerCase();
 
   if (
@@ -1634,8 +1736,14 @@ export function inspectEmailResolution(
 ): RuleMatchResolution {
   const domain = extractDomainFromEmail(senderEmail);
   const fullHost = extractFullHostFromEmail(senderEmail);
-  const matchedRule = findMatchingCustomRule(senderEmail, config.customRules) || null;
-  const matchedBrand = findKnownBrand(senderEmail) || null;
+  const matchedRule =
+    findMatchingCustomRule(
+      senderEmail,
+      config.customRules,
+      senderName,
+      subject
+    ) || null;
+  const matchedBrand = findKnownBrand(senderEmail, senderName, subject) || null;
   const matchedLabels = findMatchingLabelRules(labels, config.labelRules);
   const cleanAllLabels = labels.map(normalizeLabelText).filter(Boolean);
   const unmatchedLabels = cleanAllLabels.filter(

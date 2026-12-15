@@ -71,21 +71,21 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
         </p>
 
         <div className="border-t border-slate-200 pt-4 flex flex-col gap-3 text-sm text-slate-600">
-          <div className="flex items-start justify-between gap-4">
-            <span className="font-medium text-slate-900">8 independent categories</span>
-            <span className="text-xs text-slate-500 text-right">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-1 sm:gap-4">
+            <span className="font-medium text-slate-900 shrink-0">8 independent categories</span>
+            <span className="text-xs text-slate-500 sm:text-right">
               Exams, Banking, Learning, Website, Transactional, Social, Promo, Personal
             </span>
           </div>
-          <div className="flex items-start justify-between gap-4">
-            <span className="font-medium text-slate-900">Existing Gmail labels</span>
-            <span className="text-xs text-slate-500 text-right">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-1 sm:gap-4">
+            <span className="font-medium text-slate-900 shrink-0">Existing Gmail labels</span>
+            <span className="text-xs text-slate-500 sm:text-right">
               Aayush ki Mehnat · Nptel · Exam Registrations
             </span>
           </div>
-          <div className="flex items-start justify-between gap-4">
-            <span className="font-medium text-slate-900">Zero external tracking</span>
-            <span className="text-xs text-slate-500 text-right">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-1 sm:gap-4">
+            <span className="font-medium text-slate-900 shrink-0">Zero external tracking</span>
+            <span className="text-xs text-slate-500 sm:text-right">
               Runs locally inside Gmail
             </span>
           </div>
@@ -93,12 +93,12 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
       </div>
 
       {/* Simulated Chrome Toolbar + Popup Window */}
-      <div className="lg:col-span-7 flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100/70 p-8 sm:p-12">
-        <div className="w-full max-w-[360px] flex flex-col items-end">
+      <div className="lg:col-span-7 flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-100/70 p-4 sm:p-10">
+        <div className="w-full max-w-[360px] flex flex-col items-center sm:items-end">
           {/* Mock Browser Toolbar Strip */}
-          <div className="w-full flex items-center justify-between rounded-t-lg border border-slate-200 bg-white px-3 py-2 mb-2">
-            <div className="flex items-center gap-2 text-xs text-slate-400 truncate">
-              <span className="font-mono text-[11px] text-slate-500">
+          <div className="w-full flex items-center justify-between gap-2 rounded-t-lg border border-slate-200 bg-white px-3 py-2 mb-2 min-w-0">
+            <div className="flex items-center gap-2 text-xs text-slate-400 min-w-0 flex-1">
+              <span className="font-mono text-[11px] text-slate-500 truncate">
                 https://mail.google.com/mail/u/0/#inbox
               </span>
             </div>
@@ -128,8 +128,8 @@ export function PopupSimulator({ config, onUpdateConfig }: PopupSimulatorProps) 
             </div>
           </div>
 
-          {/* Exact 310px Popup UI */}
-          <div className="w-[310px] rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden">
+          {/* Responsive Popup UI (310px max, scales gracefully on 320px screens) */}
+          <div className="w-full max-w-[310px] rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden">
             <div className="p-4 flex flex-col gap-3.5">
               {/* Popup Header */}
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
