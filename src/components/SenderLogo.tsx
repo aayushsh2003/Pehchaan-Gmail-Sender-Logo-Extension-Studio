@@ -2,11 +2,13 @@ import { useState, useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import {
   CUSTOM_RULE_ICONS,
-  KNOWN_BRANDS,
   PERSONAL_WEBMAIL_DOMAINS,
   SOURCE_CATEGORY_META,
   classifyEmailSource,
   extractDomainFromEmail,
+  findKnownBrand,
+  findMatchingCustomRule,
+  findMatchingLabelRule,
   getInitials,
   getMonogramStyle,
   hexToRgba,
@@ -21,6 +23,8 @@ interface SenderLogoProps {
   senderName: string;
   senderEmail: string;
   config: ExtensionConfig;
+  subject?: string;
+  labels?: string[];
   sourceType?: EmailSourceType;
   sizeOverride?: number;
   ruleOverride?: CustomDomainRule;
@@ -32,6 +36,8 @@ export function SenderLogo({
   senderName,
   senderEmail,
   config,
+  subject = '',
+  labels,
   sourceType,
   sizeOverride,
   ruleOverride,
@@ -43,7 +49,7 @@ export function SenderLogo({
 
   const customRule =
     ruleOverride ??
-    config.customRules.find((r) => r.domain.trim().toLowerCase() === domain);
+    findMatchingCustomRule(senderEmail, config.customRules, senderName, subject);
 
   useEffect(() => {
     setUrlRuleFailed(false);
@@ -65,12 +71,25 @@ export function SenderLogo({
     return null;
   }
 
+  const labelMatch = findMatchingLabelRule(labels, config.labelRules);
   const resolvedSource =
     customRule?.sourceType ??
+    labelMatch?.targetSource ??
     sourceType ??
-    classifyEmailSource(senderEmail, '', config.customRules);
-  const categoryColor = config.categoryColors[resolvedSource];
-  const categoryLabel = SOURCE_CATEGORY_META[resolvedSource].label;
+    classifyEmailSource(
+      senderEmail,
+      subject,
+      config.customRules,
+      labels,
+      config.labelRules,
+      senderName
+    );
+  const categoryColor = labelMatch
+    ? labelMatch.color
+    : config.categoryColors[resolvedSource];
+  const categoryLabel = labelMatch
+    ? labelMatch.labelName
+    : SOURCE_CATEGORY_META[resolvedSource].label;
 
   const size = sizeOverride ?? config.size;
   const radiusClass =
@@ -87,7 +106,7 @@ export function SenderLogo({
       ? 'rounded-[8px]'
       : 'rounded-[3px]';
 
-  const knownBrand = KNOWN_BRANDS[domain];
+  const knownBrand = findKnownBrand(senderEmail, senderName, subject);
   const initials = getInitials(customRule?.label || senderName, domain);
   const fallbackStyle = customRule
     ? { bg: customRule.color, fg: '#FFFFFF' }
@@ -156,8 +175,8 @@ export function SenderLogo({
       );
     }
 
-    // 3. Custom rule monogram badge
-    if (customRule) {
+    // 3. Custom rule monogram badge (skip when logoMode === 'preset' and official brand emblem exists)
+    if (customRule && !(customRule.logoMode === 'preset' && knownBrand)) {
       return (
         <span
           className="flex h-full w-full items-center justify-center font-bold tracking-tight"
@@ -172,9 +191,96 @@ export function SenderLogo({
       );
     }
 
-    // 4. Built-in known brand vector SVG
+    // 4. Built-in known brand emblem (multi-color vector emblem, institutional badge, or single-path SVG)
     if (knownBrand) {
+      if (knownBrand.svgElements && knownBrand.svgElements.length > 0) {
+        const iconPx = Math.round(size * 0.78);
+        return (
+          <span
+            className="flex h-full w-full items-center justify-center"
+            style={{ backgroundColor: knownBrand.bgColor }}
+          >
+            <svg
+              width={iconPx}
+              height={iconPx}
+              viewBox={knownBrand.viewBox || '0 0 24 24'}
+              aria-hidden="true"
+            >
+              {knownBrand.svgElements.map((el, idx) => {
+                if (el.tag === 'circle') {
+                  return <circle key={idx} {...el.attrs} />;
+                }
+                if (el.tag === 'rect') {
+                  return <rect key={idx} {...el.attrs} />;
+                }
+                if (el.tag === 'polygon') {
+                  return <polygon key={idx} {...el.attrs} />;
+                }
+                return <path key={idx} {...el.attrs} />;
+              })}
+            </svg>
+          </span>
+        );
+      }
+
+      if (knownBrand.badgeText) {
+        const len = knownBrand.badgeText.length;
+        const badgeFontPx =
+          len >= 4
+            ? Math.max(6, Math.round(size * 0.27))
+            : Math.max(7, Math.round(size * 0.34));
+        return (
+          <span
+            className="relative flex h-full w-full items-center justify-center font-extrabold tracking-tighter leading-none"
+            style={{
+              backgroundColor: knownBrand.bgColor,
+              color: knownBrand.fgColor,
+              fontSize: `${badgeFontPx}px`,
+            }}
+          >
+            {knownBrand.badgeAccentColor && (
+              <span
+                className="absolute inset-x-0 top-0 h-[2.5px]"
+                style={{ backgroundColor: knownBrand.badgeAccentColor }}
+              />
+            )}
+            <span className="relative z-10">{knownBrand.badgeText}</span>
+            {knownBrand.badgeAccentColor && (
+              <span
+                className="absolute inset-x-0 bottom-0 h-[2px]"
+                style={{ backgroundColor: knownBrand.fgColor }}
+              />
+            )}
+          </span>
+        );
+      }
+
       const iconPx = Math.round(size * 0.56);
+      if (knownBrand.svgPaths && knownBrand.svgPaths.length > 0) {
+        return (
+          <span
+            className="flex h-full w-full items-center justify-center"
+            style={{ backgroundColor: knownBrand.bgColor }}
+          >
+            <svg
+              width={iconPx}
+              height={iconPx}
+              viewBox={knownBrand.viewBox || '0 0 24 24'}
+              fill="none"
+              stroke={knownBrand.fgColor}
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {knownBrand.svgPaths.map((d, idx) => (
+                <path key={idx} d={d} />
+              ))}
+            </svg>
+          </span>
+        );
+      }
+
       return (
         <span
           className="flex h-full w-full items-center justify-center"
@@ -187,7 +293,7 @@ export function SenderLogo({
             fill={knownBrand.fgColor}
             aria-hidden="true"
           >
-            <path d={knownBrand.svgPath} />
+            <path d={knownBrand.svgPath || ''} />
           </svg>
         </span>
       );
@@ -206,7 +312,7 @@ export function SenderLogo({
               setAutoStage('favicon');
             }
           }}
-          className="h-full w-full object-contain bg-white"
+          className="h-full w-full object-contain bg-white p-[2px]"
         />
       );
     }

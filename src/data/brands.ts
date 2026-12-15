@@ -3,6 +3,7 @@ import {
   CategoryColorMap,
   CustomDomainRule,
   EmailSourceType,
+  GmailLabelRule,
   MockEmail,
 } from '../types/extension';
 
@@ -22,11 +23,36 @@ export const PERSONAL_WEBMAIL_DOMAINS = new Set([
 ]);
 
 export const DEFAULT_CATEGORY_COLORS: CategoryColorMap = {
+  exams: '#B91C1C',
   transactional: '#0D9488',
   social: '#4F46E5',
   promotional: '#D97706',
   personal: '#0284C7',
 };
+
+export const DEFAULT_LABEL_RULES: GmailLabelRule[] = [
+  {
+    id: 'lbl-exam-reg',
+    labelName: 'Exam Registrations',
+    description: 'Applied exams, admit cards, and PSU/bank portals',
+    color: '#B91C1C',
+    targetSource: 'exams',
+  },
+  {
+    id: 'lbl-nptel',
+    labelName: 'Nptel',
+    description: 'NPTEL & SWAYAM courses, assignments, and exams',
+    color: '#7C3AED',
+    targetSource: 'social',
+  },
+  {
+    id: 'lbl-aayush-mehnat',
+    labelName: 'Aayush ki Mehnat',
+    description: 'Website deployments, domain, and portfolio mails',
+    color: '#1D4ED8',
+    targetSource: 'transactional',
+  },
+];
 
 export const SOURCE_CATEGORY_META: Record<
   EmailSourceType,
@@ -36,19 +62,24 @@ export const SOURCE_CATEGORY_META: Record<
     colorChoices: string[];
   }
 > = {
+  exams: {
+    label: 'Exams & Govt',
+    description: 'IBPS, SSC, GATE, ISRO, BARC, PSUs & registrations',
+    colorChoices: ['#B91C1C', '#9A3412', '#BE123C', '#1E3A8A'],
+  },
   transactional: {
     label: 'Transactional',
-    description: 'Receipts, payouts, orders, and security alerts',
+    description: 'Banks, payouts, deployments, orders, and receipts',
     colorChoices: ['#0D9488', '#059669', '#0F766E', '#0891B2'],
   },
   social: {
-    label: 'Social & Dev',
-    description: 'Comments, mentions, pull requests, and chats',
+    label: 'Social & Learning',
+    description: 'NPTEL, GitHub, Figma, chats, and updates',
     colorChoices: ['#4F46E5', '#7C3AED', '#2563EB', '#9333EA'],
   },
   promotional: {
     label: 'Promotional',
-    description: 'Digests, newsletters, offers, and updates',
+    description: 'Digests, newsletters, offers, and announcements',
     colorChoices: ['#D97706', '#EA580C', '#E11D48', '#CA8A04'],
   },
   personal: {
@@ -70,6 +101,481 @@ export const MONOGRAM_PALETTE = [
 ];
 
 export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
+  // --- Indian Banking, Exams, Gov Agencies, PSUs & NPTEL ---
+  'ibps.in': {
+    domain: 'ibps.in',
+    domains: ['ibps.in', 'ibpsonline.ibps.in'],
+    name: 'IBPS',
+    bgColor: '#FFFFFF',
+    fgColor: '#1E3A8A',
+    badgeAccentColor: '#F97316',
+    verified: true,
+    defaultSource: 'exams',
+    badgeText: 'IBPS',
+    keywords: ['ibps', 'crp po', 'crp clerk', 'ibps rrb'],
+  },
+  'sbi.co.in': {
+    domain: 'sbi.co.in',
+    domains: [
+      'sbi.co.in',
+      'sbi.bank.in',
+      'onlinesbi.sbi',
+      'onlinesbi.com',
+      'bank.sbi',
+    ],
+    name: 'SBI',
+    bgColor: '#FFFFFF',
+    fgColor: '#0095D9',
+    verified: true,
+    defaultSource: 'transactional',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      { tag: 'circle', attrs: { cx: 12, cy: 12, r: 9.8, fill: '#0095D9' } },
+      { tag: 'circle', attrs: { cx: 12, cy: 11.2, r: 2.9, fill: '#FFFFFF' } },
+      {
+        tag: 'rect',
+        attrs: { x: 10.75, y: 13.4, width: 2.5, height: 8.6, fill: '#FFFFFF' },
+      },
+    ],
+    keywords: ['sbi', 'state bank of india', 'onlinesbi', 'sbi po', 'sbi clerk'],
+  },
+  'federalbank.co.in': {
+    domain: 'federalbank.co.in',
+    domains: ['federalbank.co.in', 'federal.bank.in', 'federalbank.in'],
+    name: 'Federal Bank',
+    bgColor: '#004C8F',
+    fgColor: '#FFB81C',
+    verified: true,
+    defaultSource: 'transactional',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M3 10.5C6.5 6.5 11.5 6.5 15 10.5C17.5 13.2 19.5 13.2 21.5 11',
+          fill: 'none',
+          stroke: '#FFB81C',
+          strokeWidth: 2.5,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M3 15.5C6.5 11.5 11.5 11.5 15 15.5C17.5 18.2 19.5 18.2 21.5 16',
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 2.2,
+          strokeLinecap: 'round',
+        },
+      },
+    ],
+    keywords: ['federal bank', 'federalbank', 'fedmobile'],
+  },
+  'bankofbaroda.in': {
+    domain: 'bankofbaroda.in',
+    domains: [
+      'bankofbaroda.in',
+      'bankofbaroda.bank.in',
+      'bankofbaroda.co.in',
+      'bobibanking.com',
+    ],
+    name: 'Bank of Baroda',
+    bgColor: '#F26522',
+    fgColor: '#FFFFFF',
+    verified: true,
+    defaultSource: 'transactional',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M5 17.5C5 13.6 8.1 10.5 12 10.5C15.9 10.5 19 13.6 19 17.5',
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 2.1,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M8 17.5C8 15.3 9.8 13.5 12 13.5C14.2 13.5 16 15.3 16 17.5',
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 2.1,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M12 4.5V8M7 6.5L9 9M17 6.5L15 9M4.5 10.5L7.5 11.5M19.5 10.5L16.5 11.5',
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+        },
+      },
+    ],
+    keywords: ['bank of baroda', 'baroda', 'bob world'],
+  },
+  'ssc.gov.in': {
+    domain: 'ssc.gov.in',
+    domains: ['ssc.gov.in', 'ssc.nic.in'],
+    name: 'SSC',
+    bgColor: '#FFFFFF',
+    fgColor: '#0F2942',
+    badgeAccentColor: '#FF9933',
+    verified: true,
+    defaultSource: 'exams',
+    badgeText: 'SSC',
+    keywords: ['ssc', 'staff selection commission', 'ssc cgl', 'ssc chsl', 'ssc je'],
+  },
+  'dsssb.delhi.gov.in': {
+    domain: 'dsssb.delhi.gov.in',
+    domains: ['dsssb.delhi.gov.in', 'dsssbonline.nic.in'],
+    name: 'DSSSB',
+    bgColor: '#FFFFFF',
+    fgColor: '#881337',
+    badgeAccentColor: '#1E3A8A',
+    verified: true,
+    defaultSource: 'exams',
+    badgeText: 'DSSB',
+    keywords: ['dsssb', 'dsssbonline', 'delhi subordinate'],
+  },
+  'rssb.rajasthan.gov.in': {
+    domain: 'rssb.rajasthan.gov.in',
+    domains: ['rssb.rajasthan.gov.in', 'rsmssb.rajasthan.gov.in'],
+    name: 'RSSB',
+    bgColor: '#FFFBF5',
+    fgColor: '#9A3412',
+    badgeAccentColor: '#D97706',
+    verified: true,
+    defaultSource: 'exams',
+    badgeText: 'RSSB',
+    keywords: ['rssb', 'rsmssb', 'rajasthan staff selection'],
+  },
+  'rrbcdg.gov.in': {
+    domain: 'rrbcdg.gov.in',
+    domains: [
+      'rrbcdg.gov.in',
+      'rrbapply.gov.in',
+      'rrb.indianrailways.gov.in',
+      'indianrailways.gov.in',
+    ],
+    name: 'RRB JE',
+    bgColor: '#B91C1C',
+    fgColor: '#FFFFFF',
+    verified: true,
+    defaultSource: 'exams',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'circle',
+        attrs: {
+          cx: 12,
+          cy: 12,
+          r: 8.2,
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 1.8,
+        },
+      },
+      { tag: 'circle', attrs: { cx: 12, cy: 12, r: 2.2, fill: '#FDE047' } },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M12 4V20M4 12H20M6.3 6.3L17.7 17.7M17.7 6.3L6.3 17.7',
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 1.4,
+          strokeLinecap: 'round',
+        },
+      },
+    ],
+    keywords: ['rrb je', 'rrb', 'railway recruitment', 'rrbapply'],
+  },
+  'isro.gov.in': {
+    domain: 'isro.gov.in',
+    domains: ['isro.gov.in', 'vssc.gov.in', 'sac.gov.in', 'ursc.gov.in'],
+    name: 'ISRO',
+    bgColor: '#FFFFFF',
+    fgColor: '#FF6B00',
+    verified: true,
+    defaultSource: 'exams',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M12 2.5L15.6 13.2H12.9V19.5H11.1V13.2H8.4L12 2.5Z',
+          fill: '#FF6B00',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M3.5 16.5C7 9.5 17 9.5 20.5 16.5',
+          fill: 'none',
+          stroke: '#0072BC',
+          strokeWidth: 2.1,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M6 19.5C9 14.2 15 14.2 18 19.5',
+          fill: 'none',
+          stroke: '#0072BC',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+        },
+      },
+    ],
+    keywords: ['isro', 'icrb', 'vssc', 'space research'],
+  },
+  'barc.gov.in': {
+    domain: 'barc.gov.in',
+    domains: ['barc.gov.in', 'barconlineexam.com'],
+    name: 'BARC',
+    bgColor: '#0F4C5C',
+    fgColor: '#5EEAD4',
+    verified: true,
+    defaultSource: 'exams',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      { tag: 'circle', attrs: { cx: 12, cy: 12, r: 2.1, fill: '#FFFFFF' } },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M12 4.5C16.8 4.5 19.5 7.8 19.5 12C19.5 16.2 16.8 19.5 12 19.5C7.2 19.5 4.5 16.2 4.5 12C4.5 7.8 7.2 4.5 12 4.5Z',
+          fill: 'none',
+          stroke: '#5EEAD4',
+          strokeWidth: 1.5,
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M4.5 9C9.5 6 14.5 18 19.5 15',
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M19.5 9C14.5 6 9.5 18 4.5 15',
+          fill: 'none',
+          stroke: '#5EEAD4',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+        },
+      },
+    ],
+    keywords: ['barc', 'bhabha atomic', 'barconlineexam', 'oces', 'dgfs'],
+  },
+  'aai.aero': {
+    domain: 'aai.aero',
+    domains: ['aai.aero'],
+    name: 'AAI',
+    bgColor: '#FFFFFF',
+    fgColor: '#0369A1',
+    verified: true,
+    defaultSource: 'exams',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M4 17.5C8 14 16 14 20 17.5',
+          fill: 'none',
+          stroke: '#0369A1',
+          strokeWidth: 2.2,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'polygon',
+        attrs: {
+          points: '4,13 20.5,6.5 13.5,14.5 10.5,12 4,13',
+          fill: '#0284C7',
+        },
+      },
+      {
+        tag: 'polygon',
+        attrs: {
+          points: '10.5,12 13.5,14.5 12,17.5 10.5,12',
+          fill: '#F97316',
+        },
+      },
+    ],
+    keywords: ['aai', 'airports authority', 'atc junior executive'],
+  },
+  'coalindia.in': {
+    domain: 'coalindia.in',
+    domains: ['coalindia.in'],
+    name: 'Coal India',
+    bgColor: '#18181B',
+    fgColor: '#FFFFFF',
+    badgeAccentColor: '#FACC15',
+    verified: true,
+    defaultSource: 'exams',
+    badgeText: 'CIL',
+    keywords: ['coal india', 'coalindia', 'cil mt'],
+  },
+  'iocl.com': {
+    domain: 'iocl.com',
+    domains: ['iocl.com', 'indianoil.in'],
+    name: 'IndianOil',
+    bgColor: '#FFFFFF',
+    fgColor: '#003399',
+    verified: true,
+    defaultSource: 'exams',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'circle',
+        attrs: {
+          cx: 12,
+          cy: 12,
+          r: 8.6,
+          fill: 'none',
+          stroke: '#003399',
+          strokeWidth: 2.6,
+        },
+      },
+      { tag: 'circle', attrs: { cx: 12, cy: 12, r: 5.1, fill: '#F37021' } },
+      {
+        tag: 'rect',
+        attrs: { x: 2.2, y: 10.7, width: 19.6, height: 2.6, fill: '#003399' },
+      },
+    ],
+    keywords: ['indianoil', 'indian oil', 'iocl'],
+  },
+  'mha.gov.in': {
+    domain: 'mha.gov.in',
+    domains: ['mha.gov.in', 'ncs.gov.in'],
+    name: 'Intelligence Bureau',
+    bgColor: '#1E1B4B',
+    fgColor: '#FDE047',
+    verified: true,
+    defaultSource: 'exams',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'polygon',
+        attrs: {
+          points: '8.5,3 15.5,3 21,8.5 21,15.5 15.5,21 8.5,21 3,15.5 3,8.5',
+          fill: 'none',
+          stroke: '#FDE047',
+          strokeWidth: 1.8,
+        },
+      },
+      {
+        tag: 'circle',
+        attrs: {
+          cx: 12,
+          cy: 12,
+          r: 4.5,
+          fill: 'none',
+          stroke: '#FFFFFF',
+          strokeWidth: 1.6,
+        },
+      },
+      { tag: 'circle', attrs: { cx: 12, cy: 12, r: 1.5, fill: '#FDE047' } },
+    ],
+    keywords: ['intelligence bureau', 'ib acio', 'ib sa', 'mha.gov'],
+  },
+  'sebi.gov.in': {
+    domain: 'sebi.gov.in',
+    domains: ['sebi.gov.in'],
+    name: 'SEBI',
+    bgColor: '#FFFFFF',
+    fgColor: '#1D4ED8',
+    verified: true,
+    defaultSource: 'exams',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'polygon',
+        attrs: { points: '12,3 20.5,19 3.5,19', fill: '#1D4ED8' },
+      },
+      {
+        tag: 'polygon',
+        attrs: { points: '12,8.5 17,19 7,19', fill: '#0EA5E9' },
+      },
+      {
+        tag: 'rect',
+        attrs: { x: 10.8, y: 13.5, width: 2.4, height: 5.5, fill: '#FFFFFF' },
+      },
+    ],
+    keywords: ['sebi', 'sebi grade a', 'securities and exchange board'],
+  },
+  'gate.iisc.ac.in': {
+    domain: 'gate.iisc.ac.in',
+    domains: [
+      'gate.iisc.ac.in',
+      'gate.iitm.ac.in',
+      'gate.iitkgp.ac.in',
+      'gate2025.iitr.ac.in',
+      'gate2026.iitg.ac.in',
+      'gate2027.iitm.ac.in',
+      'iitr.ac.in',
+      'iitg.ac.in',
+      'iisc.ac.in',
+    ],
+    name: 'GATE',
+    bgColor: '#065F46',
+    fgColor: '#FFFFFF',
+    verified: true,
+    defaultSource: 'exams',
+    viewBox: '0 0 24 24',
+    svgElements: [
+      {
+        tag: 'polygon',
+        attrs: { points: '12,4 21,9 12,14 3,9', fill: '#FFFFFF' },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M7 12.2V17C10 19.4 14 19.4 17 17V12.2',
+          fill: 'none',
+          stroke: '#FCD34D',
+          strokeWidth: 2.1,
+          strokeLinecap: 'round',
+        },
+      },
+      {
+        tag: 'rect',
+        attrs: { x: 19.5, y: 9.5, width: 1.8, height: 6.5, fill: '#FCD34D' },
+      },
+    ],
+    keywords: ['gate 202', 'gate exam', 'goaps', 'gate admit card', 'gate scorecard'],
+  },
+  'nptel.ac.in': {
+    domain: 'nptel.ac.in',
+    domains: [
+      'nptel.ac.in',
+      'onlinecourses.nptel.ac.in',
+      'nptel.iitm.ac.in',
+      'swayam.gov.in',
+    ],
+    name: 'NPTEL',
+    bgColor: '#FFFFFF',
+    fgColor: '#991B1B',
+    badgeAccentColor: '#D97706',
+    verified: true,
+    defaultSource: 'social',
+    badgeText: 'NPTL',
+    keywords: ['nptel', 'swayam', 'nptel exam', 'nptel assignment'],
+  },
+
+  // --- Global Tech & Productivity Brands ---
   'github.com': {
     domain: 'github.com',
     name: 'GitHub',
@@ -134,6 +640,7 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
     defaultSource: 'transactional',
     viewBox: '0 0 24 24',
     svgPath: 'M12 2L2 20h20L12 2z',
+    keywords: ['vercel', 'aayush-ki-pehchan'],
   },
   'slack.com': {
     domain: 'slack.com',
@@ -247,6 +754,145 @@ export const KNOWN_BRANDS: Record<string, BrandDefinition> = {
   },
 };
 
+export const DEFAULT_CUSTOM_RULES: CustomDomainRule[] = [
+  {
+    id: 'preset-ibps',
+    domain: 'ibps.in',
+    label: 'IBPS',
+    color: '#1E3A8A',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-sbi',
+    domain: 'sbi.co.in',
+    label: 'SBI',
+    color: '#0095D9',
+    logoMode: 'preset',
+    sourceType: 'transactional',
+  },
+  {
+    id: 'preset-ssc',
+    domain: 'ssc.gov.in',
+    label: 'SSC',
+    color: '#0F2942',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-nptel',
+    domain: 'nptel.ac.in',
+    label: 'NPTEL',
+    color: '#991B1B',
+    logoMode: 'preset',
+    sourceType: 'social',
+  },
+  {
+    id: 'preset-isro',
+    domain: 'isro.gov.in',
+    label: 'ISRO',
+    color: '#FF6B00',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-barc',
+    domain: 'barc.gov.in',
+    label: 'BARC',
+    color: '#0F4C5C',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-rrb',
+    domain: 'rrbcdg.gov.in',
+    label: 'RRB JE',
+    color: '#B91C1C',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-gate',
+    domain: 'gate.iisc.ac.in',
+    label: 'GATE',
+    color: '#065F46',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-dsssb',
+    domain: 'dsssb.delhi.gov.in',
+    label: 'DSSSB',
+    color: '#881337',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-rssb',
+    domain: 'rssb.rajasthan.gov.in',
+    label: 'RSSB',
+    color: '#9A3412',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-aai',
+    domain: 'aai.aero',
+    label: 'AAI',
+    color: '#0369A1',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-coalindia',
+    domain: 'coalindia.in',
+    label: 'Coal India',
+    color: '#18181B',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-iocl',
+    domain: 'iocl.com',
+    label: 'IndianOil',
+    color: '#F37021',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-ib',
+    domain: 'mha.gov.in',
+    label: 'Intelligence Bureau',
+    color: '#1E1B4B',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-sebi',
+    domain: 'sebi.gov.in',
+    label: 'SEBI',
+    color: '#1D4ED8',
+    logoMode: 'preset',
+    sourceType: 'exams',
+  },
+  {
+    id: 'preset-federalbank',
+    domain: 'federalbank.co.in',
+    label: 'Federal Bank',
+    color: '#004C8F',
+    logoMode: 'preset',
+    sourceType: 'transactional',
+  },
+  {
+    id: 'preset-bob',
+    domain: 'bankofbaroda.in',
+    label: 'Bank of Baroda',
+    color: '#F26522',
+    logoMode: 'preset',
+    sourceType: 'transactional',
+  },
+];
+
 export function extractDomainFromEmail(email: string): string {
   const cleaned = email.trim().toLowerCase();
   const atIdx = cleaned.lastIndexOf('@');
@@ -255,21 +901,110 @@ export function extractDomainFromEmail(email: string): string {
   const parts = host.split('.').filter(Boolean);
   if (parts.length <= 2) return host;
   const lastTwo = parts.slice(-2).join('.');
-  const multiTlds = new Set(['co.uk', 'com.au', 'co.in', 'co.jp', 'org.uk']);
+  const multiTlds = new Set([
+    'co.uk',
+    'com.au',
+    'co.in',
+    'co.jp',
+    'org.uk',
+    'gov.in',
+    'ac.in',
+    'nic.in',
+  ]);
   if (multiTlds.has(lastTwo) && parts.length >= 3) {
     return parts.slice(-3).join('.');
   }
   return lastTwo;
 }
 
+export function findKnownBrand(
+  senderEmail: string,
+  senderName = '',
+  subject = ''
+): BrandDefinition | undefined {
+  const domain = extractDomainFromEmail(senderEmail);
+  const fullHost = senderEmail.includes('@')
+    ? senderEmail.split('@')[1].trim().toLowerCase()
+    : domain;
+
+  if (KNOWN_BRANDS[domain]) return KNOWN_BRANDS[domain];
+
+  const allBrands = Object.values(KNOWN_BRANDS);
+  const domainMatch = allBrands.find((b) =>
+    b.domains?.some(
+      (d) => fullHost === d || fullHost.endsWith('.' + d) || domain === d
+    )
+  );
+  if (domainMatch) return domainMatch;
+
+  const searchText = `${senderName} ${senderEmail} ${subject}`.toLowerCase();
+  return allBrands.find((b) =>
+    b.keywords?.some((kw) => searchText.includes(kw))
+  );
+}
+
+export function findMatchingCustomRule(
+  senderEmail: string,
+  customRules: CustomDomainRule[] = [],
+  senderName = '',
+  subject = ''
+): CustomDomainRule | undefined {
+  if (!customRules.length) return undefined;
+  const domain = extractDomainFromEmail(senderEmail);
+  const fullHost = senderEmail.includes('@')
+    ? senderEmail.split('@')[1].trim().toLowerCase()
+    : domain;
+
+  const exactMatch = customRules.find((r) => {
+    const ruleDomain = r.domain.trim().toLowerCase();
+    return (
+      ruleDomain === domain ||
+      fullHost === ruleDomain ||
+      fullHost.endsWith('.' + ruleDomain)
+    );
+  });
+  if (exactMatch) return exactMatch;
+
+  const brand = findKnownBrand(senderEmail, senderName, subject);
+  if (brand) {
+    return customRules.find(
+      (r) => r.domain.trim().toLowerCase() === brand.domain.toLowerCase()
+    );
+  }
+  return undefined;
+}
+
+export function findMatchingLabelRule(
+  labels: string[] | undefined,
+  labelRules: GmailLabelRule[]
+): GmailLabelRule | undefined {
+  if (!labels || labels.length === 0) return undefined;
+  const lowered = labels.map((l) => l.trim().toLowerCase());
+  return labelRules.find((rule) =>
+    lowered.includes(rule.labelName.trim().toLowerCase())
+  );
+}
+
 export function classifyEmailSource(
   senderEmail: string,
   subject = '',
-  customRules: CustomDomainRule[] = []
+  customRules: CustomDomainRule[] = [],
+  labels: string[] = [],
+  labelRules: GmailLabelRule[] = [],
+  senderName = ''
 ): EmailSourceType {
   const domain = extractDomainFromEmail(senderEmail);
-  const customMatch = customRules.find(
-    (r) => r.domain.trim().toLowerCase() === domain
+
+  const labelMatch = findMatchingLabelRule(labels, labelRules);
+  if (labelMatch) {
+    return labelMatch.targetSource;
+  }
+
+  const customMatch = findMatchingCustomRule(
+    senderEmail,
+    customRules,
+    senderName,
+    subject
   );
   if (customMatch?.sourceType) {
     return customMatch.sourceType;
@@ -279,10 +1014,23 @@ export function classifyEmailSource(
     return 'personal';
   }
 
-  const text = `${senderEmail} ${subject}`.toLowerCase();
+  const brand = findKnownBrand(senderEmail, senderName, subject);
+  if (brand) {
+    return brand.defaultSource;
+  }
+
+  const text = `${senderEmail} ${senderName} ${subject}`.toLowerCase();
 
   if (
-    /(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|deploy|auto-confirm)/.test(
+    /(exam|admit card|hall ticket|registration|application|ibps|ssc|dsssb|rssb|rrb|isro|barc|aai|coal india|indianoil|intelligence bureau|sebi|gate)/.test(
+      text
+    )
+  ) {
+    return 'exams';
+  }
+
+  if (
+    /(payout|billing|invoice|receipt|order|delivered|payment|security|verify|2fa|deploy|auto-confirm|account|statement)/.test(
       text
     )
   ) {
@@ -290,7 +1038,7 @@ export function classifyEmailSource(
   }
 
   if (
-    /(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited)/.test(
+    /(mentioned|comment|pull request|pr #|assigned|unread messages|replied|shared|invited|nptel|course|assignment)/.test(
       text
     )
   ) {
@@ -303,10 +1051,6 @@ export function classifyEmailSource(
     )
   ) {
     return 'promotional';
-  }
-
-  if (KNOWN_BRANDS[domain]) {
-    return KNOWN_BRANDS[domain].defaultSource;
   }
 
   return 'promotional';
@@ -382,11 +1126,19 @@ export const CUSTOM_RULE_ICONS: Record<
 
 export function resolveEmailSource(
   email: MockEmail,
-  customRules: CustomDomainRule[] = []
+  customRules: CustomDomainRule[] = [],
+  labelRules: GmailLabelRule[] = []
 ): EmailSourceType {
-  const domain = extractDomainFromEmail(email.senderEmail);
-  const customMatch = customRules.find(
-    (r) => r.domain.trim().toLowerCase() === domain
+  const labelMatch = findMatchingLabelRule(email.labels, labelRules);
+  if (labelMatch) {
+    return labelMatch.targetSource;
+  }
+
+  const customMatch = findMatchingCustomRule(
+    email.senderEmail,
+    customRules,
+    email.senderName,
+    email.subject
   );
   if (customMatch?.sourceType) {
     return customMatch.sourceType;
@@ -433,154 +1185,204 @@ export function getInitials(name: string, domain: string): string {
 
 export const INITIAL_EMAILS: MockEmail[] = [
   {
-    id: 'm1',
-    senderName: 'GitHub',
-    senderEmail: 'notifications@github.com',
-    subject: '[pehchaan/extension] PR #142: Improve Gmail dark mode observer',
-    snippet: 'Merged 4 commits into main · Check run passed in 38s',
-    time: '10:42 AM',
+    id: 'm-ibps',
+    senderName: 'IBPS Online',
+    senderEmail: 'noreply@ibps.in',
+    subject: 'IBPS CRP PO/MT-XIV: Application Registration Confirmed',
+    snippet: 'Registration No. 249183042 · Download application printout',
+    time: '11:05 AM',
     unread: true,
     starred: true,
-    sourceType: 'social',
+    sourceType: 'exams',
+    labels: ['Exam Registrations'],
+    hasAttachment: true,
     bodyParagraphs: [
-      'Pull Request #142 was merged into main by @maya-chen.',
-      'All automated checks passed: DOM MutationObserver memory benchmark (1.2ms avg), dark theme contrast verification, and Manifest V3 bundle check.',
+      'Your online application for IBPS CRP PO/MT-XIV has been successfully registered.',
+      'Please preserve your Registration Number and Provisional Password for downloading the Admit Card.',
     ],
   },
   {
-    id: 'm2',
-    senderName: 'Stripe',
-    senderEmail: 'payouts@mail.stripe.com',
-    subject: 'Your payout of $4,820.00 is on the way',
-    snippet: 'Arriving in your Mercury checking account ending in 4912 by Thursday.',
-    time: '9:18 AM',
+    id: 'm-isro',
+    senderName: 'ISRO ICRB',
+    senderEmail: 'icrb@isro.gov.in',
+    subject: 'ISRO Scientist/Engineer SC Recruitment: Admit Card Released',
+    snippet: 'Exam Center: New Delhi · Reporting Time: 08:30 AM',
+    time: '10:48 AM',
     unread: true,
+    starred: true,
+    sourceType: 'exams',
+    labels: ['Exam Registrations'],
+    hasAttachment: true,
+    bodyParagraphs: [
+      'Your e-Admit Card for the ISRO Centralized Recruitment Board (ICRB) written examination is now available.',
+      'Carry a printed copy along with a valid government photo ID to the examination venue.',
+    ],
+  },
+  {
+    id: 'm-nptel',
+    senderName: 'NPTEL SWAYAM',
+    senderEmail: 'onlinecourses@nptel.ac.in',
+    subject: 'NPTEL Week 6 Assignment & Exam Registration Reminder',
+    snippet: 'Programming in Modern C++ · Submission deadline Wednesday 11:59 PM',
+    time: '10:15 AM',
+    unread: true,
+    starred: false,
+    sourceType: 'social',
+    labels: ['Nptel'],
+    bodyParagraphs: [
+      'Week 6 lectures and graded assignment for Programming in Modern C++ are live on the NPTEL portal.',
+      'Final exam city selection window closes this Friday.',
+    ],
+  },
+  {
+    id: 'm-vercel',
+    senderName: 'Vercel',
+    senderEmail: 'ship@vercel.com',
+    subject: 'Production deployment succeeded for aayush-ki-pehchan',
+    snippet: 'Deployed to https://aayush-ki-pehchan.vercel.app/ · Build 19s',
+    time: '9:40 AM',
+    unread: true,
+    starred: true,
+    sourceType: 'transactional',
+    labels: ['Aayush ki Mehnat'],
+    bodyParagraphs: [
+      'Your latest commit to aayush-ki-pehchan has been built and promoted to production.',
+      'Live URL: https://aayush-ki-pehchan.vercel.app/',
+    ],
+  },
+  {
+    id: 'm-sbi',
+    senderName: 'SBI Alerts',
+    senderEmail: 'cbssbi.alert@sbi.co.in',
+    subject: 'SBI Account Alert: UPI payment of ₹1,250.00 debited',
+    snippet: 'Ref No. 434918203912 · Available balance updated',
+    time: '9:12 AM',
+    unread: false,
+    starred: false,
+    sourceType: 'transactional',
+    bodyParagraphs: [
+      'Your SBI Savings Account was debited by ₹1,250.00 via UPI Ref 434918203912.',
+      'If you did not authorize this transaction, report immediately via SBI YONO or 1800-11-1109.',
+    ],
+  },
+  {
+    id: 'm-ssc',
+    senderName: 'SSC HQ',
+    senderEmail: 'helpdesk@ssc.gov.in',
+    subject: 'SSC CGL Tier-II Application Status & City Intimation',
+    snippet: 'Application Status: Provisionally Accepted · Roll No. 2201948210',
+    time: 'Yesterday',
+    unread: false,
+    starred: false,
+    sourceType: 'exams',
+    labels: ['Exam Registrations'],
+    bodyParagraphs: [
+      'Your application for SSC Combined Graduate Level Examination (Tier-II) has been provisionally accepted.',
+      'Download your city intimation slip from ssc.gov.in using your OTR credentials.',
+    ],
+  },
+  {
+    id: 'm-barc',
+    senderName: 'BARC OCES',
+    senderEmail: 'support@barconlineexam.com',
+    subject: 'BARC OCES/DGFS-2026: Exam Slot Booking Confirmed',
+    snippet: 'Slot booked for Morning Session · Venue Code DL-04',
+    time: 'Yesterday',
+    unread: false,
+    starred: false,
+    sourceType: 'exams',
+    labels: ['Exam Registrations'],
+    bodyParagraphs: [
+      'Your slot for the BARC OCES/DGFS Online Screening Examination has been locked.',
+      'Hall ticket download begins 7 days prior to your scheduled slot.',
+    ],
+  },
+  {
+    id: 'm-gate',
+    senderName: 'GATE GOAPS',
+    senderEmail: 'gate@iisc.ac.in',
+    subject: 'GATE Examination Application Form Verified Successfully',
+    snippet: 'Paper: CS (Computer Science & IT) · Status: Under Scrutiny Complete',
+    time: 'Dec 12',
+    unread: false,
+    starred: false,
+    sourceType: 'exams',
+    labels: ['Exam Registrations'],
+    bodyParagraphs: [
+      'Your GATE application form and uploaded photo/signature have been verified without defects.',
+    ],
+  },
+  {
+    id: 'm-github',
+    senderName: 'GitHub',
+    senderEmail: 'notifications@github.com',
+    subject: '[aayush/pehchaan] PR #142: Add Gmail Label rule detection',
+    snippet: 'Merged 4 commits into main · Check run passed in 38s',
+    time: 'Dec 12',
+    unread: false,
+    starred: true,
+    sourceType: 'social',
+    labels: ['Aayush ki Mehnat'],
+    bodyParagraphs: [
+      'Pull Request #142 was merged into main.',
+      'Added DOM label matching for Exam Registrations, Nptel, and Aayush ki Mehnat.',
+    ],
+  },
+  {
+    id: 'm-bob',
+    senderName: 'Bank of Baroda',
+    senderEmail: 'alerts@bankofbaroda.in',
+    subject: 'Bank of Baroda: Monthly e-Statement for December',
+    snippet: 'Password-protected PDF attached · Account ending in 3841',
+    time: 'Dec 11',
+    unread: false,
     starred: false,
     sourceType: 'transactional',
     hasAttachment: true,
     bodyParagraphs: [
-      'A payout of $4,820.00 USD has been initiated to your bank account ending in 4912.',
-      'This payout covers 34 settled charges from December 11–13 with $0.00 in disputes.',
+      'Your monthly Bank of Baroda e-Statement is attached.',
     ],
   },
   {
-    id: 'm3',
-    senderName: 'Figma',
-    senderEmail: 'comments@figma.com',
-    subject: 'Daniel mentioned you in "Inbox Row Spec v3"',
-    snippet: '"Let us keep the logo at 24px rounded so unread bold names align cleanly."',
-    time: '8:54 AM',
-    unread: true,
-    starred: false,
-    sourceType: 'social',
-    bodyParagraphs: [
-      'Daniel Park left a comment on frame Inbox Row Spec v3:',
-      '"Let us keep the logo at 24px rounded so unread bold names align cleanly with the Gmail checkbox and star column."',
-    ],
-  },
-  {
-    id: 'm4',
-    senderName: 'Linear',
-    senderEmail: 'team@linear.app',
-    subject: 'ENG-318 assigned to you: Cache domain favicon lookups locally',
-    snippet: 'Priority: High · Cycle 24 · Due Dec 16',
-    time: 'Yesterday',
-    unread: false,
-    starred: true,
-    sourceType: 'social',
-    bodyParagraphs: [
-      'Issue ENG-318 was moved to In Progress and assigned to you.',
-      'Goal: Persist resolved brand icon status in chrome.storage.local for 7 days to eliminate repeat network requests.',
-    ],
-  },
-  {
-    id: 'm5',
-    senderName: 'Vercel',
-    senderEmail: 'ship@vercel.com',
-    subject: 'Production deployment succeeded for pehchaan-web',
-    snippet: 'Deployed commit 8f9a12d to production · 22s build duration',
-    time: 'Yesterday',
+    id: 'm-federal',
+    senderName: 'Federal Bank',
+    senderEmail: 'alerts@federalbank.co.in',
+    subject: 'Federal Bank: NEFT Credit of ₹18,500.00 received',
+    snippet: 'UTR FDRL2026121190482 · Credited to your savings account',
+    time: 'Dec 10',
     unread: false,
     starred: false,
     sourceType: 'transactional',
     bodyParagraphs: [
-      'Your latest push to main has been built and deployed globally across the edge network.',
-      'Lighthouse Performance: 100 · Accessibility: 100.',
+      'An amount of ₹18,500.00 has been credited via NEFT to your Federal Bank account.',
     ],
   },
   {
-    id: 'm6',
-    senderName: 'Amazon',
-    senderEmail: 'auto-confirm@amazon.com',
-    subject: 'Delivered: Keychron Q1 Pro Mechanical Keyboard',
-    snippet: 'Package was left near the front porch · View delivery photo',
-    time: 'Dec 12',
-    unread: false,
-    starred: false,
-    sourceType: 'transactional',
-    bodyParagraphs: [
-      'Your order #114-8392014-7741022 has been delivered.',
-      'Signed by: Front Porch Drop-off.',
-    ],
-  },
-  {
-    id: 'm7',
-    senderName: 'Notion',
-    senderEmail: 'digest@mail.notion.so',
-    subject: 'Weekly workspace digest: 6 pages updated in Product Roadmap',
-    snippet: 'Q1 Extension Launch Checklist, User Research Notes, and 4 more',
-    time: 'Dec 11',
-    unread: false,
-    starred: false,
-    sourceType: 'promotional',
-    bodyParagraphs: [
-      'Here is a summary of workspace activity across 6 pages you follow.',
-      'Most active page: Q1 Extension Launch Checklist (14 edits by 3 teammates).',
-    ],
-  },
-  {
-    id: 'm8',
+    id: 'm-spotify',
     senderName: 'Spotify',
     senderEmail: 'no-reply@spotify.com',
-    subject: 'Holiday offer: Upgrade to Spotify Duo and save 25% for 3 months',
+    subject: 'Holiday offer: Upgrade to Spotify Duo and save 25%',
     snippet: 'Limited-time winter listener offer · Ends December 20',
-    time: 'Dec 11',
+    time: 'Dec 10',
     unread: false,
     starred: false,
     sourceType: 'promotional',
     bodyParagraphs: [
       'Enjoy two Premium accounts under one discounted plan for the holidays.',
-      'Switch anytime before December 20 to lock in 25% off for your first 3 months.',
     ],
   },
   {
-    id: 'm9',
+    id: 'm-personal',
     senderName: 'Elena Vance',
     senderEmail: 'elena.vance@gmail.com',
-    subject: 'Coffee this Friday near SoMa?',
-    snippet: 'Hey! Would love to catch up and hear how the Gmail extension launch is going.',
-    time: 'Dec 10',
+    subject: 'Coffee this Friday after your exam prep?',
+    snippet: 'Hey! Would love to catch up and see the new website updates.',
+    time: 'Dec 9',
     unread: false,
     starred: false,
     sourceType: 'personal',
     bodyParagraphs: [
-      'Hey! Would love to catch up and hear how the Gmail extension launch is going.',
-      'Are you free around 10:30 AM on Friday near Sightglass?',
-    ],
-  },
-  {
-    id: 'm10',
-    senderName: 'Slack',
-    senderEmail: 'feedback@slack.com',
-    subject: '3 unread messages in #design-systems while you were away',
-    snippet: 'Marcus: "Love how clean the sender logos look in dense view."',
-    time: 'Dec 9',
-    unread: false,
-    starred: false,
-    sourceType: 'social',
-    bodyParagraphs: [
-      'You missed 3 messages in #design-systems.',
-      'Marcus: "Love how clean the sender logos look in dense view."',
+      'Hey! Would love to catch up and see the new website updates.',
     ],
   },
 ];

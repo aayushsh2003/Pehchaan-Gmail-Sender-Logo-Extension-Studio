@@ -9,6 +9,7 @@ import {
   Loader2,
   X,
   Check,
+  Tag,
 } from 'lucide-react';
 import {
   CustomDomainRule,
@@ -16,11 +17,13 @@ import {
   CustomRuleLogoMode,
   EmailSourceType,
   ExtensionConfig,
+  GmailLabelRule,
   LogoShape,
   LogoSize,
 } from '../types/extension';
 import {
   CUSTOM_RULE_ICONS,
+  DEFAULT_CUSTOM_RULES,
   SOURCE_CATEGORY_META,
   classifyEmailSource,
   hexToRgba,
@@ -53,6 +56,7 @@ const PRESET_COLORS = [
 ];
 
 const SOURCE_ORDER: EmailSourceType[] = [
+  'exams',
   'transactional',
   'social',
   'promotional',
@@ -78,6 +82,10 @@ export function ExtensionCustomizer({
     'auto'
   );
   const [domainError, setDomainError] = useState('');
+
+  const [newLabelName, setNewLabelName] = useState('');
+  const [newLabelTarget, setNewLabelTarget] = useState<EmailSourceType>('exams');
+  const [newLabelColor, setNewLabelColor] = useState('#B91C1C');
 
   const [isFetchingLogos, setIsFetchingLogos] = useState(false);
   const [fetchedDomain, setFetchedDomain] = useState('');
@@ -253,6 +261,57 @@ export function ExtensionCustomizer({
     });
   };
 
+  const handleAddLabelRule = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = newLabelName.trim();
+    if (!trimmed) return;
+    const nextRule: GmailLabelRule = {
+      id: `lbl-${Date.now()}`,
+      labelName: trimmed,
+      description: `Matches Gmail label "${trimmed}"`,
+      color: newLabelColor,
+      targetSource: newLabelTarget,
+    };
+    const filtered = config.labelRules.filter(
+      (r) => r.labelName.trim().toLowerCase() !== trimmed.toLowerCase()
+    );
+    onUpdateConfig({ labelRules: [...filtered, nextRule] });
+    setNewLabelName('');
+  };
+
+  const handleUpdateLabelColor = (id: string, color: string) => {
+    onUpdateConfig({
+      labelRules: config.labelRules.map((lr) =>
+        lr.id === id ? { ...lr, color } : lr
+      ),
+    });
+  };
+
+  const handleRemoveLabelRule = (id: string) => {
+    onUpdateConfig({
+      labelRules: config.labelRules.filter((lr) => lr.id !== id),
+    });
+  };
+
+  const hasMissingPresets = DEFAULT_CUSTOM_RULES.some(
+    (preset) =>
+      !config.customRules.some(
+        (r) => r.domain.trim().toLowerCase() === preset.domain.toLowerCase()
+      )
+  );
+
+  const handleRestorePresets = () => {
+    const existingDomains = new Set(
+      config.customRules.map((r) => r.domain.trim().toLowerCase())
+    );
+    const missing = DEFAULT_CUSTOM_RULES.filter(
+      (preset) => !existingDomains.has(preset.domain.toLowerCase())
+    );
+    onUpdateConfig({
+      customRules: [...config.customRules, ...missing],
+    });
+  };
+
   const loadedCandidates = logoCandidates.filter((c) => c.status === 'loaded');
 
   return (
@@ -418,6 +477,101 @@ export function ExtensionCustomizer({
         )}
       </div>
 
+      {/* Gmail Label Rules */}
+      <div className="flex flex-col gap-3 px-5 py-4">
+        <div>
+          <h3 className="text-xs font-semibold text-slate-900">
+            Gmail label rules
+          </h3>
+          <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+            Reads already-placed Gmail label chips, open mail headers, and <code className="font-mono text-[10px] text-slate-700">#label/...</code> folders automatically. Keep names matching your Gmail sidebar labels.
+          </p>
+        </div>
+
+        <div className="flex flex-col divide-y divide-slate-100 rounded-lg border border-slate-200/80 bg-slate-50/50">
+          {config.labelRules.map((lr) => (
+            <div
+              key={lr.id}
+              className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Tag
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: lr.color }}
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-900 truncate">
+                      {lr.labelName}
+                    </span>
+                    <span className="text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-[11px] text-slate-500 truncate">
+                      {SOURCE_CATEGORY_META[lr.targetSource].label}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <input
+                  type="color"
+                  value={lr.color}
+                  onChange={(e) => handleUpdateLabelColor(lr.id, e.target.value)}
+                  aria-label={`Theme color for ${lr.labelName}`}
+                  className="h-5 w-5 cursor-pointer rounded border border-slate-300 bg-white p-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleRemoveLabelRule(lr.id)}
+                  title={`Remove ${lr.labelName} rule`}
+                  className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
+                  aria-label={`Remove ${lr.labelName}`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <form onSubmit={handleAddLabelRule} className="grid grid-cols-12 gap-1.5">
+          <input
+            type="text"
+            placeholder="Gmail label name"
+            value={newLabelName}
+            onChange={(e) => setNewLabelName(e.target.value)}
+            className="col-span-5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+          />
+          <select
+            value={newLabelTarget}
+            onChange={(e) => setNewLabelTarget(e.target.value as EmailSourceType)}
+            aria-label="Label target source"
+            className="col-span-4 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+          >
+            <option value="exams">Exams & Govt</option>
+            <option value="transactional">Transactional</option>
+            <option value="social">Social & Learning</option>
+            <option value="promotional">Promotional</option>
+            <option value="personal">Personal</option>
+          </select>
+          <input
+            type="color"
+            value={newLabelColor}
+            onChange={(e) => setNewLabelColor(e.target.value)}
+            aria-label="New label color"
+            className="col-span-1 h-full w-full cursor-pointer rounded border border-slate-200 bg-white p-0.5"
+          />
+          <button
+            type="submit"
+            className="col-span-2 inline-flex items-center justify-center rounded-lg bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-white hover:bg-slate-800 transition-colors"
+          >
+            Add
+          </button>
+        </form>
+      </div>
+
       {/* Behavior Toggles */}
       <div className="flex flex-col gap-3 px-5 py-4">
         <span className="text-xs font-medium text-slate-700">
@@ -527,14 +681,21 @@ export function ExtensionCustomizer({
                 </button>
               </div>
               <datalist id="rule-domain-suggestions">
+                <option value="ibps.in" />
+                <option value="sbi.co.in" />
+                <option value="ssc.gov.in" />
+                <option value="isro.gov.in" />
+                <option value="barc.gov.in" />
+                <option value="nptel.ac.in" />
+                <option value="federalbank.co.in" />
+                <option value="bankofbaroda.in" />
+                <option value="sebi.gov.in" />
+                <option value="aai.aero" />
+                <option value="coalindia.in" />
+                <option value="iocl.com" />
                 <option value="stripe.com" />
-                <option value="airbnb.com" />
                 <option value="github.com" />
-                <option value="notion.so" />
-                <option value="figma.com" />
                 <option value="vercel.com" />
-                <option value="linear.app" />
-                <option value="shopify.com" />
               </datalist>
             </div>
 
@@ -637,12 +798,13 @@ export function ExtensionCustomizer({
             <span className="block text-[11px] font-medium text-slate-600 mb-1.5">
               Logo assignment
             </span>
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1">
               {(
                 [
+                  { value: 'preset', label: 'Preset' },
                   { value: 'monogram', label: 'Monogram' },
-                  { value: 'icon', label: 'Icon Glyph' },
-                  { value: 'url', label: 'Official / URL' },
+                  { value: 'icon', label: 'Icon' },
+                  { value: 'url', label: 'URL' },
                 ] as { value: CustomRuleLogoMode; label: string }[]
               ).map((mode) => (
                 <button
@@ -659,7 +821,7 @@ export function ExtensionCustomizer({
                       setRuleImageUrl(loadedCandidates[0].url);
                     }
                   }}
-                  className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors ${
                     ruleLogoMode === mode.value
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -776,8 +938,9 @@ export function ExtensionCustomizer({
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value="auto">Auto-detect from sender & subject</option>
+              <option value="exams">Exams & Govt</option>
               <option value="transactional">Transactional</option>
-              <option value="social">Social & Dev</option>
+              <option value="social">Social & Learning</option>
               <option value="promotional">Promotional</option>
               <option value="personal">Personal</option>
             </select>
@@ -842,14 +1005,30 @@ export function ExtensionCustomizer({
           )}
         </form>
 
-        {/* Active Custom Rules List */}
-        {config.customRules.length > 0 && (
-          <div className="mt-1 divide-y divide-slate-100 border-t border-slate-100">
-            {config.customRules.map((rule) => {
-              const cat =
-                rule.sourceType ??
-                classifyEmailSource(`hello@${rule.domain}`, '', []);
-              const catColor = config.categoryColors[cat];
+        {/* Active Preset & Custom Rules List */}
+        <div className="mt-1 border-t border-slate-100 pt-3">
+          <div className="flex items-center justify-between gap-2 pb-2">
+            <span className="text-[11px] font-semibold text-slate-700 tabular-nums">
+              Active rules ({config.customRules.length})
+            </span>
+            {hasMissingPresets && (
+              <button
+                type="button"
+                onClick={handleRestorePresets}
+                className="text-[11px] font-medium text-blue-600 hover:text-blue-700 transition-colors"
+              >
+                + Restore Indian presets
+              </button>
+            )}
+          </div>
+
+          {config.customRules.length > 0 && (
+            <div className="max-h-[320px] overflow-y-auto divide-y divide-slate-100 pr-1">
+              {config.customRules.map((rule) => {
+                const cat =
+                  rule.sourceType ??
+                  classifyEmailSource(`hello@${rule.domain}`, '', []);
+                const catColor = config.categoryColors[cat];
 
               return (
                 <div
@@ -935,8 +1114,9 @@ export function ExtensionCustomizer({
                 </div>
               );
             })}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );

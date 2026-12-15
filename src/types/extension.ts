@@ -2,11 +2,16 @@ export type LogoShape = 'circle' | 'rounded' | 'square';
 export type LogoSize = 20 | 24 | 28;
 export type PersonalEmailMode = 'monogram' | 'hide';
 export type GmailTheme = 'light' | 'dark';
-export type EmailSourceType = 'transactional' | 'social' | 'promotional' | 'personal';
+export type EmailSourceType =
+  | 'exams'
+  | 'transactional'
+  | 'social'
+  | 'promotional'
+  | 'personal';
 export type InboxFilter = 'all' | EmailSourceType;
 export type InboxGroupingMode = 'grouped' | 'list';
 
-export type CustomRuleLogoMode = 'monogram' | 'icon' | 'url';
+export type CustomRuleLogoMode = 'preset' | 'monogram' | 'icon' | 'url';
 export type CustomRuleIconKey =
   | 'building'
   | 'card'
@@ -28,6 +33,14 @@ export interface CustomDomainRule {
   sourceType?: EmailSourceType;
 }
 
+export interface GmailLabelRule {
+  id: string;
+  labelName: string;
+  description: string;
+  color: string;
+  targetSource: EmailSourceType;
+}
+
 export type CategoryColorMap = Record<EmailSourceType, string>;
 
 export interface ExtensionConfig {
@@ -44,6 +57,7 @@ export interface ExtensionConfig {
   groupingMode: InboxGroupingMode;
   categoryColors: CategoryColorMap;
   customRules: CustomDomainRule[];
+  labelRules: GmailLabelRule[];
 }
 
 export interface MockEmail {
@@ -56,8 +70,14 @@ export interface MockEmail {
   unread: boolean;
   starred: boolean;
   sourceType: EmailSourceType;
+  labels?: string[];
   hasAttachment?: boolean;
   bodyParagraphs: string[];
+}
+
+export interface SvgShapeElement {
+  tag: 'path' | 'circle' | 'rect' | 'polygon';
+  attrs: Record<string, string | number>;
 }
 
 export interface BrandDefinition {
@@ -67,6 +87,12 @@ export interface BrandDefinition {
   fgColor: string;
   verified: boolean;
   defaultSource: EmailSourceType;
-  svgPath: string;
+  svgPath?: string;
+  svgPaths?: string[];
+  svgElements?: SvgShapeElement[];
+  badgeText?: string;
+  badgeAccentColor?: string;
+  keywords?: string[];
+  domains?: string[];
   viewBox?: string;
 }

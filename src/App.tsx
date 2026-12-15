@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Download, Check } from 'lucide-react';
 import {
   DEFAULT_CATEGORY_COLORS,
+  DEFAULT_CUSTOM_RULES,
+  DEFAULT_LABEL_RULES,
   INITIAL_EMAILS,
   classifyEmailSource,
 } from './data/brands';
@@ -21,6 +23,8 @@ type ActiveTab = 'preview' | 'files' | 'popup' | 'install';
 
 const STORAGE_KEY = 'pehchaan_extension_config_v1';
 
+const PRESET_SEED_KEY = 'pehchaan_indian_presets_seeded_v1';
+
 const DEFAULT_CONFIG: ExtensionConfig = {
   enabled: true,
   shape: 'rounded',
@@ -34,7 +38,8 @@ const DEFAULT_CONFIG: ExtensionConfig = {
   categoryTheming: true,
   groupingMode: 'grouped',
   categoryColors: DEFAULT_CATEGORY_COLORS,
-  customRules: [],
+  customRules: DEFAULT_CUSTOM_RULES,
+  labelRules: DEFAULT_LABEL_RULES,
 };
 
 export default function App() {
@@ -42,17 +47,43 @@ export default function App() {
   const [config, setConfig] = useState<ExtensionConfig>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
+      const alreadySeeded = localStorage.getItem(PRESET_SEED_KEY) === '1';
       if (saved) {
         const parsed = JSON.parse(saved);
+        const existingRules = Array.isArray(parsed.customRules)
+          ? parsed.customRules
+          : [];
+        const mergedRules = alreadySeeded
+          ? existingRules
+          : [
+              ...existingRules,
+              ...DEFAULT_CUSTOM_RULES.filter(
+                (preset) =>
+                  !existingRules.some(
+                    (r: { domain?: string }) =>
+                      r.domain?.trim().toLowerCase() ===
+                      preset.domain.toLowerCase()
+                  )
+              ),
+            ];
+        if (!alreadySeeded) {
+          localStorage.setItem(PRESET_SEED_KEY, '1');
+        }
         return {
           ...DEFAULT_CONFIG,
           ...parsed,
+          customRules: mergedRules,
           categoryColors: {
             ...DEFAULT_CATEGORY_COLORS,
             ...(parsed.categoryColors || {}),
           },
+          labelRules:
+            Array.isArray(parsed.labelRules) && parsed.labelRules.length > 0
+              ? parsed.labelRules
+              : DEFAULT_LABEL_RULES,
         };
       }
+      localStorage.setItem(PRESET_SEED_KEY, '1');
     } catch {
       // Ignore storage errors
     }
@@ -99,11 +130,19 @@ export default function App() {
     senderName: string,
     senderEmail: string,
     subject: string,
-    sourceOverride: EmailSourceType | 'auto' = 'auto'
+    sourceOverride: EmailSourceType | 'auto' = 'auto',
+    labels: string[] = []
   ) => {
     const resolvedSource =
       sourceOverride === 'auto'
-        ? classifyEmailSource(senderEmail, subject, config.customRules)
+        ? classifyEmailSource(
+            senderEmail,
+            subject,
+            config.customRules,
+            labels,
+            config.labelRules,
+            senderName
+          )
         : sourceOverride;
 
     const incoming: MockEmail = {
@@ -116,9 +155,12 @@ export default function App() {
       unread: true,
       starred: false,
       sourceType: resolvedSource,
+      labels: labels.length > 0 ? labels : undefined,
       bodyParagraphs: [
         `Simulated incoming message from ${senderName} <${senderEmail}>.`,
-        `Pehchaan classified this message as "${resolvedSource}" and applied its matching logo ring and card theme.`,
+        `Pehchaan classified this message as "${resolvedSource}"${
+          labels.length > 0 ? ` under Gmail label "${labels.join(', ')}"` : ''
+        } and applied its matching logo ring and card theme.`,
       ],
     };
     setEmails((prev) => [incoming, ...prev]);
@@ -239,7 +281,7 @@ export default function App() {
                   Sender brand logos & source themes for Gmail
                 </h1>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Group incoming emails by transactional, social, promotional, and personal sources with color-themed logos and cards.
+                  Recognizes Indian exam portals, banks, PSUs, NPTEL, and your Gmail labels (Exam Registrations, Nptel, Aayush ki Mehnat) with color-themed logos and cards.
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
@@ -248,7 +290,9 @@ export default function App() {
                 <span>{config.shape} {config.size}px</span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {config.categoryTheming ? '4 source themes active' : 'Themes paused'}
+                  {config.categoryTheming
+                    ? `5 source themes · ${config.labelRules.length} labels`
+                    : 'Themes paused'}
                 </span>
               </div>
             </div>
@@ -302,6 +346,7 @@ export default function App() {
 
         {activeTab === 'install' && (
           <InstallGuide
+            config={config}
             onDownloadZip={handleDownloadZip}
             isDownloading={isDownloading}
           />
